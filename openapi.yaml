@@ -21,7 +21,7 @@ info:
     - Fields marked optional may be left out by older or smaller servers; the apps cope.
     - Tiers: `x-tier: required` is what the apps need to show accounts at all; `control` lets the owner change
       things from the app. `experimental` is the extras the apps also use: they may change or go in any version,
-      and a server that answers them with 404 is fine (the apps go without that feature).
+      and a server that answers them with 404 is fine (the apps hide that feature, or say it failed when opened).
 servers:
   - url: https://{host}
     variables:
