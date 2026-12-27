@@ -105,7 +105,29 @@ def test_every_spec_path_is_a_route_with_its_methods(spec):
 
 def test_every_operation_has_a_tier(spec):
     tiers = [op.get("x-tier") for item in spec["paths"].values() for m, op in item.items() if m != "parameters"]
-    assert set(tiers) <= {"required", "control"}, tiers
+    assert set(tiers) <= {"required", "control", "experimental"}, tiers
+
+
+# The reference server's other API routes, and why they aren't in the spec.
+LEFT_OUT = {
+    # hand out or replace an account's broker keys
+    "GET /api/a/{}/direct", "POST /api/a/{}/direct/keys", "POST /api/a/{}/direct/remove", "POST /api/a/{}/keys",
+    # moving accounts between two of the reference server's own engines
+    "GET /api/a/{}/state", "POST /api/a/{}/state", "GET /api/a/{}/shadow", "POST /api/engine/mode",
+    "POST /api/engine/takeover/{}", "POST /api/engine/handback/{}",
+    # the server admin's own tools: the apps don't use them
+    "GET /api/invites", "POST /api/invites/{}/revoke", "GET /api/users", "POST /api/users/{}/policy",
+    "GET /api/statement-cards", "POST /api/statement-cards/{}/remove",
+}
+
+
+def test_every_api_route_is_in_the_spec_or_left_out_on_purpose(spec):
+    routes = {f"{m} {shape}" for shape, methods in _routes().items() if shape.startswith("/api/") for m in methods}
+    specified = {f"{m.upper()} {re.sub(r'{[^}]+}', '{}', path)}"
+                 for path, item in spec["paths"].items() for m in item if m != "parameters"}
+    assert not routes - specified - LEFT_OUT, "add these to the spec as experimental, or to LEFT_OUT"
+    assert not LEFT_OUT - routes, "these are gone from the server"
+    assert not LEFT_OUT & specified
 
 
 def _errors(spec, path, method, value, status="200"):
@@ -167,3 +189,167 @@ def test_the_documented_pairing_link_is_the_one_the_server_makes(spec):
     claim = spec["paths"]["/api/pair/claim"]["post"]["description"]
     for text in (guide, claim):
         assert "pacabot://pair?c=<code>&u=" in text
+
+
+# ---------- experimental endpoints ----------
+
+POST = {"headers": {"X-Pacabot-Client": "1"}, "environ_base": LOCAL}
+
+
+def _check(spec, resp, path, method="get"):
+    assert resp.status_code == 200, resp.get_json()
+    assert not _errors(spec, path, method, resp.get_json())
+    return resp.get_json()
+
+
+@pytest.mark.parametrize("path", ["/api/providers", "/api/engine", "/api/usage", "/api/outside",
+                                  "/api/a/{id}/proposals", "/api/a/{id}/sharing"])
+def test_experimental_answers_match_the_spec(spec, client, monkeypatch, path):
+    monkeypatch.setattr(web.lease, "holder", lambda c: ("engine-1", 2.5))
+    monkeypatch.setattr(web, "broker_up", lambda: True)
+    monkeypatch.setattr(web, "_broker_public", lambda: {"up": True, "state": "operational", "notice": "", "until": None})
+    _check(spec, client.get(path.replace("{id}", ACCOUNT), environ_base=LOCAL), path)
+
+
+def test_benchmarks_match_the_spec(spec, client, monkeypatch):
+    import pandas as pd
+    index = pd.MultiIndex.from_tuples([("SPY", datetime(2026, 12, 18, 15, tzinfo=timezone.utc))])
+
+    class Data:
+        def get_stock_bars(self, req):
+            from types import SimpleNamespace
+            return SimpleNamespace(df=pd.DataFrame({"close": [600.5]}, index=index))
+
+    monkeypatch.setattr(web, "broker_up", lambda: True)
+    monkeypatch.setattr(web.Account, "data_client", lambda self: Data())
+    out = _check(spec, client.get(f"/api/a/{ACCOUNT}/benchmarks?range=1W", environ_base=LOCAL), "/api/a/{id}/benchmarks")
+    assert [len(s["points"]) for s in out["series"]] == [1, 0]
+
+
+def test_a_trade_matches_the_spec(spec, client, monkeypatch):
+    from types import SimpleNamespace
+
+    from alpaca.trading.enums import OrderSide, OrderStatus
+
+    from pacabot_core import trade_story
+    when = datetime(2026, 12, 18, 17, 13, tzinfo=timezone.utc)
+    order = SimpleNamespace(id="o1", symbol="AAPL", side=OrderSide.SELL, status=OrderStatus.FILLED, qty=3, filled_qty=3,
+                            filled_avg_price=190.5, filled_at=when, submitted_at=when, limit_price=None,
+                            client_order_id="exit-AAPL-20261218")
+    monkeypatch.setattr(web.Account, "trading_client", lambda self: SimpleNamespace(get_order_by_id=lambda i: order))
+    monkeypatch.setattr(trade_story, "_bars", lambda *a: [(when, 190.0)])
+    row = {"symbol": "AAPL", "key": "", "avg_cost": "", "ref_price": ""}
+    monkeypatch.setattr(web, "trade_log", lambda acct, limit=0: [  # newest first
+        {**row, "order_id": "o1", "side": "sell", "time": when.isoformat(), "reason": "stop-loss", "avg_cost": "200",
+         "ref_price": "191", "key": "exit-AAPL-20261218"},
+        {**row, "order_id": "o0", "side": "buy", "time": when.isoformat(), "reason": "uptrend",
+         "key": "entry-AAPL-20261217"}])
+    out = _check(spec, client.get(f"/api/a/{ACCOUNT}/orders/o1", environ_base=LOCAL), "/api/a/{id}/orders/{order_id}")
+    assert out["entry"] and out["levels"] and out["metrics"] and out["glossary"]
+
+
+def test_a_symbol_matches_the_spec(spec, client, monkeypatch):
+    from pacabot_core import symbol_info
+    monkeypatch.setattr(web, "broker_up", lambda: True)
+    monkeypatch.setattr(symbol_info, "_asset", lambda *a: {
+        "name": "Direxion Daily META Bull 2X Shares", "exchange": "NASDAQ", "class": "us_equity",
+        "maintenance_margin_requirement": 50})
+    monkeypatch.setattr(symbol_info, "_today", lambda *a: {"price": 31.0, "prev_close": 30.0, "change": 1.0, "change_pct": 3.3})
+    monkeypatch.setattr(symbol_info, "_days", lambda *a: [{"date": "2026-12-24", "close": 31.2}])
+    monkeypatch.setattr(symbol_info, "_news", lambda *a: [{"headline": "News", "source": None, "time": None, "url": None}])
+    monkeypatch.setattr(symbol_info, "entries", lambda *a: [{"time": "2026-12-18T17:13:00+00:00", "price": 30.0, "qty": 2.0}])
+    path = "/api/a/{id}/symbols/{symbol}"
+    out = _check(spec, client.get(f"/api/a/{ACCOUNT}/symbols/METU", environ_base=LOCAL), path)
+    assert out["missing"] == [] and out["leverage"] == 2 and out["entries"]
+    _check(spec, client.get(f"/api/a/{ACCOUNT}/symbols/BTC/USD", environ_base=LOCAL), path)
+
+
+def test_a_switch_preview_matches_the_spec(spec, client, monkeypatch):
+    from types import SimpleNamespace
+    held = [SimpleNamespace(symbol="AAPL", market_value="100", unrealized_plpc="-0.5",
+                            asset_class=SimpleNamespace(value="us_equity"))]
+    monkeypatch.setattr(web.Account, "trading_client", lambda self: SimpleNamespace(get_all_positions=lambda: held))
+    monkeypatch.setattr(web, "load_watchlist", lambda acct: [])
+    out = _check(spec, client.get(f"/api/a/{ACCOUNT}/switch-preview?to=momentum", environ_base=LOCAL),
+                 "/api/a/{id}/switch-preview")
+    assert out["leftovers"][0]["stop_now"] and out["preset"]
+
+
+def test_deciding_a_proposal_matches_the_spec(spec, client):
+    from pacabot_core import proposals
+    acct = web.Account(ACCOUNT)
+    proposals._save(acct, [{"id": "p1", "key": "k", "symbol": "AAPL", "side": "buy", "kind": "entry", "reason": "uptrend",
+                            "notional": 50.0, "qty": None, "price": 190.5, "part": False, "status": "pending",
+                            "created": datetime.now(timezone.utc).isoformat(), "expires": "2099-01-01T00:00:00+00:00"}])
+    assert client.get(f"/api/a/{ACCOUNT}/proposals", environ_base=LOCAL).get_json()["proposals"]
+    out = _check(spec, client.post(f"/api/a/{ACCOUNT}/proposals/p1/reject", json={}, **POST),
+                 "/api/a/{id}/proposals/{proposal_id}/{decision}", "post")
+    assert out["proposal"]["status"] == "rejected"
+    again = client.post(f"/api/a/{ACCOUNT}/proposals/p1/reject", json={}, **POST)
+    assert again.status_code == 409
+    assert not _errors(spec, "/api/a/{id}/proposals/{proposal_id}/{decision}", "post", again.get_json(), "409")
+
+
+def test_sharing_matches_the_spec(spec, client):
+    base = f"/api/a/{ACCOUNT}"
+    _check(spec, client.post(f"{base}/viewers", json={"viewers": ["viewer@example.com"]}, **POST), "/api/a/{id}/viewers", "post")
+    out = _check(spec, client.post(f"{base}/shares", json={"level": "details"}, **POST), "/api/a/{id}/shares", "post")
+    assert out["links"] and out["viewers"]
+    out = _check(spec, client.post(f"{base}/shares/{out['links'][0]['id']}/revoke", json={}, **POST),
+                 "/api/a/{id}/shares/{share_id}/revoke", "post")
+    assert out["links"] == []
+
+
+def test_run_now_matches_the_spec(spec, client, monkeypatch):
+    monkeypatch.setattr(web.subprocess, "Popen", lambda *a, **k: None)
+    out = _check(spec, client.post("/api/engine/run", json={}, **POST), "/api/engine/run", "post")
+    assert out["started"] == [ACCOUNT]
+
+
+def test_adding_an_account_matches_the_spec(spec, client, monkeypatch):
+    monkeypatch.setattr(web, "create_paper_account", lambda *a: "new-account")
+    body = {"name": "New", "key": "PKTEST", "secret": "x", "strategy": "trend"}
+    _check(spec, client.post("/api/accounts", json=body, **POST), "/api/accounts", "post")
+
+
+def test_adding_devices_and_people_matches_the_spec(spec, client, monkeypatch):
+    monkeypatch.setattr(pairing, "addresses", lambda *a: ["https://a.example"])
+    monkeypatch.setattr(web, "TRUST", {"local", "token"})
+    _check(spec, client.post("/api/pair", json={}, **POST), "/api/pair", "post")
+    body = {"user": "new@example.com", "days": 7,
+            "policy": {"defaults": {"STRATEGY": "trend"}, "locked": ["STRATEGY"], "caps": {"MAX_ORDER_NOTIONAL": 500}}}
+    out = _check(spec, client.post("/api/invites", json=body, **POST), "/api/invites", "post")
+    assert out["code"] and out["policy"]["caps"]
+
+
+def test_outside_accounts_match_the_spec(spec, client, monkeypatch):
+    from pacabot_core import outside
+    monkeypatch.setattr(web.Account, "data_client", lambda self: None)
+    monkeypatch.setattr(outside, "market", lambda c, pts: [
+        {"symbol": "SPY", "name": "S&P 500", "start_month": "2026-10",
+         "points": [{"month": "2026-11", "close": 600.0, "total_pct": 1.0}]}])
+    one = "/api/outside/{outside_id}"
+
+    def post(path, body, **ids):
+        return _check(spec, client.post(path.format(**ids), json=body, **POST), path, "post")
+
+    old = post("/api/outside", {"name": "Old IRA"})["id"]
+    ids = {"outside_id": post("/api/outside", {"name": "IRA"})["id"]}
+    post(one + "/months", {"month": "2026-10", "end": 1000}, **ids)
+    out = post(one + "/months", {
+        "month": "2026-11", "begin": 1000, "end": 1100, "flow": 50, "source": "statement", "fee": 1, "fee_rate": 0.9,
+        "unvested": 10, "since": "2026-09", "holdings": [{"name": "A fund", "symbol": "FUND", "shares": 2, "price": 5, "value": 10}]},
+        **ids)
+    assert out["market"] and out["holdings"]["rows"] and out["points"][-1]["since"]
+    post(one + "/match", {"key": "a" * 64}, **ids)
+    post(one + "/continues", {"into": ids["outside_id"]}, outside_id=old)
+    assert _check(spec, client.get(one.format(**ids), environ_base=LOCAL), one)["continued_from"] == [old]
+    _check(spec, client.get("/api/outside", environ_base=LOCAL), "/api/outside")
+    post(one + "/name", {"name": "Roth IRA"}, **ids)
+    post(one + "/months/{month}/remove", {}, month="2026-10", **ids)
+    post(one + "/remove", {}, **ids)
+    post(one + "/remove", {}, outside_id=old)
+
+
+def test_a_statement_card_matches_the_spec(spec, client):
+    _check(spec, client.post("/api/statement-cards", json={"text": "Total value 1,234.56"}, **POST), "/api/statement-cards", "post")

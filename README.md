@@ -17,7 +17,8 @@ accounts are the default.
 ## What's here
 
 - [openapi.yaml](openapi.yaml): the endpoints the apps use (OpenAPI 3.1), each marked `x-tier`: `required` for
-  the apps to connect and show accounts, `control` to change settings from the app.
+  the apps to connect and show accounts, `control` to change settings from the app, `experimental` for extras
+  that may still change.
 - [compatible-server.md](compatible-server.md): pairing and tokens, headers, freshness, and the order rules a
   server that trades must enforce.
 
@@ -31,7 +32,8 @@ that server's code, so they can't be run from this repo alone yet.
 ## Versioning
 
 `info.version` follows semver. A minor version adds endpoints or optional fields; a major version would change
-or remove something the apps depend on. The apps decode leniently: a field a server leaves out gets a default.
+or remove something the apps depend on. `experimental` endpoints are the exception: they may change or go in
+a minor version. The apps decode leniently: a field a server leaves out gets a default.
 
 ## License
 

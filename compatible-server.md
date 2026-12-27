@@ -10,9 +10,9 @@ places any order.
 |---|---|---|
 | required | `POST /api/pair/claim`, `GET /api/whoami`, `/api/accounts`, `/api/widget`, `/api/a/{id}` or its parts (`summary`, `orders`, `plan`, `details`), `/api/a/{id}/history` | The app can't connect or show accounts |
 | control | `POST /api/a/{id}/settings`, `/api/a/{id}/notes`, `/api/a/{id}/name`, `GET /api/strategies` | Read only: the owner can't change anything |
+| experimental | Every endpoint the spec marks `x-tier: experimental`: market comparison lines, trade and symbol details, approvals, sharing, adding accounts and people, outside accounts | The apps hide that feature, or say it failed when opened |
 
-The apps also ask for a few extras that aren't specified yet (market comparison lines, trade and symbol details,
-approvals). Answer those with 404 and the apps hide the feature.
+Experimental endpoints may change or go in any version. Answer the ones you don't have with 404.
 
 The parts (`/summary`, `/orders`, `/plan`, `/details`) load an account progressively. A server may answer only
 `GET /api/a/{id}` with everything; the app falls back to it when a part answers 404.
