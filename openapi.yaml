@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Pacabot server API
-  version: 1.7.0
+  version: 1.8.0
   license: {name: Apache 2.0, identifier: Apache-2.0}
   summary: What a Pacabot server answers, so the Pacabot apps can use it.
   description: |
@@ -20,11 +20,8 @@ info:
     - An account the caller can't see answers 404, never 403, so its existence isn't revealed.
     - Fields marked optional may be left out by older or smaller servers; the apps cope.
     - Tiers: `x-tier: required` is what the apps need to show accounts at all; `control` lets the owner change
-      things from the app. The apps also use a few extras not specified here (such as market comparison lines,
-      trade details and outside accounts, /api/outside, with match keys that let each device file a statement's
-      accounts the same way, a link that joins an account moved to a new number into one history, statements that cover several
-      months, unvested stock awards shown beside an account, and statement cards: scrubbed statement layouts sent to the server's admin); a server
-      that answers them with 404 is fine, and the apps hide those features.
+      things from the app. `experimental` is the extras the apps also use: they may change or go in any version,
+      and a server that answers them with 404 is fine (the apps go without that feature).
 servers:
   - url: https://{host}
     variables:
@@ -37,6 +34,10 @@ tags:
   - name: accounts
   - name: account
   - name: control
+  - name: outside
+    description: |
+      Investments held elsewhere, kept as month-end values to compare with the server's accounts and the market.
+      The app reads statements on the device and sends only the numbers. Only their owner sees them.
 paths:
   /api/pair/claim:
     post:
@@ -108,6 +109,37 @@ paths:
                     type: array
                     items: {$ref: "#/components/schemas/AccountHead"}
                   pinned: {$ref: "#/components/schemas/Pinned"}
+    post:
+      tags: [accounts]
+      x-tier: experimental
+      summary: Connects a paper account by its broker API keys, owned by the caller
+      description: |
+        The new account starts paused. Refuse live keys, and an account number the server already has. Keep the keys
+        readable only by the server, and never answer with them.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key, secret]
+              properties:
+                name: {type: string, maxLength: 60}
+                key: {type: string}
+                secret: {type: string}
+                strategy: {type: string}
+                budget: {type: number, description: "Trading budget in dollars; the account's cash when left out"}
+      responses:
+        "200":
+          description: Added
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: {type: string}
+        "400": {$ref: "#/components/responses/Error"}
   /api/widget:
     get:
       tags: [accounts]
@@ -319,9 +351,7 @@ paths:
   /api/a/{id}/history:
     parameters:
       - {$ref: "#/components/parameters/AccountId"}
-      - name: range
-        in: query
-        schema: {type: string, enum: [1D, 1W, 1M, 3M], default: 1D}
+      - {$ref: "#/components/parameters/Range"}
     get:
       tags: [account]
       x-tier: required
@@ -446,6 +476,494 @@ paths:
                 properties:
                   id: {type: string}
                   name: {type: string}
+  # ---------- experimental: used by the apps, but may still change or go in any version ----------
+  /api/a/{id}/benchmarks:
+    parameters:
+      - {$ref: "#/components/parameters/AccountId"}
+      - {$ref: "#/components/parameters/Range"}
+    get:
+      tags: [account]
+      x-tier: experimental
+      summary: The S&P 500 and Nasdaq (SPY and QQQ) for the value chart's comparison lines
+      description: |
+        Starts a few days before the range, so the app can rebase each line at the chart's first point (for 1D, at
+        the last price before it: the last close) and clip it to the chart's span.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [series]
+                properties:
+                  range: {type: string}
+                  series:
+                    type: array
+                    items:
+                      type: object
+                      required: [symbol, points]
+                      properties:
+                        symbol: {type: string}
+                        name: {type: string}
+                        points:
+                          type: array
+                          description: Oldest first; empty when there are no prices
+                          items:
+                            type: object
+                            required: [ts, price]
+                            properties:
+                              ts: {type: number, description: Unix seconds}
+                              price: {type: number}
+        "400": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+  /api/a/{id}/orders/{order_id}:
+    parameters:
+      - {$ref: "#/components/parameters/AccountId"}
+      - {name: order_id, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [account]
+      x-tier: experimental
+      summary: "One trade explained: prices around it, its entry, the rule's levels, and the trading terms used"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TradeStory"}
+        "404": {$ref: "#/components/responses/Error"}
+  /api/a/{id}/symbols/{symbol}:
+    parameters:
+      - {$ref: "#/components/parameters/AccountId"}
+      - name: symbol
+        in: path
+        required: true
+        description: "A stock or fund (AAPL), or a coin as BTC/USD with its slash sent as is"
+        schema: {type: string}
+    get:
+      tags: [account]
+      x-tier: experimental
+      summary: "One symbol explained: what it is, today, the past year, headlines, and the account's buys"
+      responses:
+        "200":
+          description: Every part is optional; the ones the server couldn't get are named in `missing`
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SymbolInfo"}
+        "404": {$ref: "#/components/responses/Error"}
+  /api/a/{id}/switch-preview:
+    parameters:
+      - {$ref: "#/components/parameters/AccountId"}
+      - {name: to, in: query, required: true, description: The new strategy, schema: {type: string}}
+      - {name: days, in: query, description: "Days to sell the leftovers over; the account's own setting when left out", schema: {type: integer}}
+      - {name: preset, in: query, description: "0: assume today's settings are kept, not the new strategy's starting ones", schema: {type: string, default: "1"}}
+    get:
+      tags: [control]
+      x-tier: experimental
+      summary: What switching strategy would do, before it's saved (owner only)
+      description: To switch, POST the account's settings with STRATEGY (and `apply_preset`).
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [to]
+                properties:
+                  to: {type: string}
+                  title: {type: string}
+                  summary: {type: string}
+                  preset:
+                    description: The starting settings that would change
+                    $ref: "#/components/schemas/Changes"
+                  keep: {type: array, items: {$ref: "#/components/schemas/SwitchHolding"}, description: Holdings the new strategy also wants}
+                  leftovers: {type: array, items: {$ref: "#/components/schemas/SwitchHolding"}, description: "Holdings it would sell, biggest losers first"}
+                  untouched: {type: array, items: {$ref: "#/components/schemas/SwitchHolding"}, description: "Holdings a switch leaves alone, e.g. options"}
+                  switch_days: {type: integer}
+                  plan: {type: string, description: One line saying it all}
+        "400": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
+  /api/a/{id}/proposals:
+    parameters: [{$ref: "#/components/parameters/AccountId"}]
+    get:
+      tags: [control]
+      x-tier: experimental
+      summary: Trades waiting for the owner's approval, and recent ones, newest first
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mode, can_decide, proposals]
+                properties:
+                  mode: {type: string, examples: [auto, approve, alert, watch], description: The account's AUTOMATION setting}
+                  can_decide: {type: boolean, description: The caller is the owner}
+                  proposals: {type: array, items: {$ref: "#/components/schemas/Proposal"}}
+  /api/a/{id}/proposals/{proposal_id}/{decision}:
+    parameters:
+      - {$ref: "#/components/parameters/AccountId"}
+      - {name: proposal_id, in: path, required: true, schema: {type: string}}
+      - {name: decision, in: path, required: true, schema: {type: string, enum: [approve, reject]}}
+    post:
+      tags: [control]
+      x-tier: experimental
+      summary: Approve or reject a proposed trade (owner only)
+      description: Approving places the order, after every order rule is checked again.
+      requestBody: {$ref: "#/components/requestBodies/Empty"}
+      responses:
+        "200":
+          description: The proposal as it is now (`failed`, with its `error`, when the order was refused)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [proposal]
+                properties:
+                  proposal: {$ref: "#/components/schemas/Proposal"}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/a/{id}/sharing:
+    parameters: [{$ref: "#/components/parameters/AccountId"}]
+    get:
+      tags: [control]
+      x-tier: experimental
+      summary: Who can see the account (owner only)
+      responses:
+        "200": {$ref: "#/components/responses/Sharing"}
+  /api/a/{id}/viewers:
+    parameters: [{$ref: "#/components/parameters/AccountId"}]
+    post:
+      tags: [control]
+      x-tier: experimental
+      summary: Replaces the account's viewers (owner only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [viewers]
+              properties:
+                viewers: {type: array, items: {type: string}, description: The people's sign-in names (emails)}
+      responses:
+        "200": {$ref: "#/components/responses/Sharing"}
+  /api/a/{id}/shares:
+    parameters: [{$ref: "#/components/parameters/AccountId"}]
+    post:
+      tags: [control]
+      x-tier: experimental
+      summary: Makes a read-only web link anyone can open (owner only, paper accounts only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                level: {$ref: "#/components/schemas/ShareLevel"}
+      responses:
+        "200": {$ref: "#/components/responses/Sharing"}
+        "400": {$ref: "#/components/responses/Error"}
+  /api/a/{id}/shares/{share_id}/revoke:
+    parameters:
+      - {$ref: "#/components/parameters/AccountId"}
+      - {name: share_id, in: path, required: true, schema: {type: string}}
+    post:
+      tags: [control]
+      x-tier: experimental
+      summary: Turns off a read-only link (owner only)
+      requestBody: {$ref: "#/components/requestBodies/Empty"}
+      responses:
+        "200": {$ref: "#/components/responses/Sharing"}
+  /api/providers:
+    get:
+      tags: [accounts]
+      x-tier: experimental
+      summary: The brokers this server can connect accounts at
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [providers]
+                properties:
+                  providers: {type: array, items: {$ref: "#/components/schemas/Provider"}}
+  /api/engine:
+    get:
+      tags: [accounts]
+      x-tier: experimental
+      summary: The engine behind this server, its last run, and which engine holds each account
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/EngineStatus"}
+  /api/engine/run:
+    post:
+      tags: [control]
+      x-tier: experimental
+      summary: Runs each of the caller's own accounts once, now
+      description: Orders still go through every order rule, and only while the account's market is open.
+      requestBody: {$ref: "#/components/requestBodies/Empty"}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [started]
+                properties:
+                  started: {type: array, items: {type: string}, description: The accounts started (not ones just run)}
+  /api/pair:
+    post:
+      tags: [pairing]
+      x-tier: experimental
+      summary: A one-time code to sign another of the caller's devices in
+      requestBody: {$ref: "#/components/requestBodies/Empty"}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, addresses, expires_in, link]
+                properties:
+                  code: {type: string}
+                  addresses: {type: array, items: {type: string}, description: "The server's https addresses, best first"}
+                  expires_in: {type: integer, description: Seconds}
+                  link: {type: string, description: "The pacabot://pair link, to show as a QR code"}
+  /api/invites:
+    post:
+      tags: [pairing]
+      x-tier: experimental
+      summary: Invites a new person to this server (admin only)
+      description: They claim the code like any pairing code and are signed in as `user`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user]
+              properties:
+                user: {type: string, description: Their email}
+                days: {type: integer, minimum: 1, maximum: 30, default: 7}
+                policy: {$ref: "#/components/schemas/Policy"}
+                existing: {type: boolean, description: Allow someone who already has a device here}
+      responses:
+        "200":
+          description: The invite. The code is shown only in this answer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, user]
+                properties:
+                  id: {type: string}
+                  user: {type: string}
+                  by: {type: [string, "null"]}
+                  created: {type: string, format: date-time}
+                  expires: {type: string, format: date-time}
+                  policy: {$ref: "#/components/schemas/Policy"}
+                  code: {type: string}
+                  addresses: {type: array, items: {type: string}}
+                  link: {type: string, description: The pacabot://pair link}
+                  web_link: {type: string, description: "An https link, for mail and messages"}
+                  warnings: {type: array, items: {type: string}, description: Policy settings this server doesn't have}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+  /api/usage:
+    parameters:
+      - {name: days, in: query, schema: {type: integer, default: 7}}
+    get:
+      tags: [accounts]
+      x-tier: experimental
+      summary: What each person and account uses on this server (admin only)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Usage"}
+        "403": {$ref: "#/components/responses/Error"}
+  /api/outside:
+    get:
+      tags: [outside]
+      x-tier: experimental
+      summary: The caller's outside accounts
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accounts]
+                properties:
+                  accounts: {type: array, items: {$ref: "#/components/schemas/OutsideSummary"}}
+    post:
+      tags: [outside]
+      x-tier: experimental
+      summary: Adds an outside account, with no months yet
+      requestBody: {$ref: "#/components/requestBodies/OutsideName"}
+      responses:
+        "200": {$ref: "#/components/responses/OutsideAccount"}
+        "400": {$ref: "#/components/responses/Error"}
+  /api/outside/{outside_id}:
+    parameters: [{$ref: "#/components/parameters/OutsideId"}]
+    get:
+      tags: [outside]
+      x-tier: experimental
+      summary: "One outside account: its months, newest holdings, and the market over the same months"
+      responses:
+        "200": {$ref: "#/components/responses/OutsideAccount"}
+        "404": {$ref: "#/components/responses/Error"}
+  /api/outside/{outside_id}/months:
+    parameters: [{$ref: "#/components/parameters/OutsideId"}]
+    post:
+      tags: [outside]
+      x-tier: experimental
+      summary: Adds or replaces a month
+      description: A month whose return looks like a typo (below -90% or above +100%) is refused.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [month, end]
+              properties:
+                month: {$ref: "#/components/schemas/Month"}
+                end: {type: number, description: Value at the month's end}
+                begin: {type: [number, "null"], description: Value at its start; the previous month's end when left out}
+                flow: {type: [number, "null"], description: "Net money added, negative when taken out"}
+                source: {type: string, enum: [statement, manual], default: manual}
+                holdings: {type: [array, "null"], items: {$ref: "#/components/schemas/OutsideHolding"}}
+                fee: {type: [number, "null"], description: Fees paid that month}
+                fee_rate: {type: [number, "null"], description: Annual advisory fee rate (%)}
+                since:
+                  type: [string, "null"]
+                  description: "A statement covering several months: the month (YYYY-MM) whose end `begin` is from"
+                unvested: {type: [number, "null"], description: "Pre-tax value of unvested stock awards, never part of `end`"}
+      responses:
+        "200": {$ref: "#/components/responses/OutsideAccount"}
+        "400": {$ref: "#/components/responses/Error"}
+  /api/outside/{outside_id}/months/{month}/remove:
+    parameters:
+      - {$ref: "#/components/parameters/OutsideId"}
+      - {name: month, in: path, required: true, schema: {$ref: "#/components/schemas/Month"}}
+    post:
+      tags: [outside]
+      x-tier: experimental
+      summary: Removes a month
+      requestBody: {$ref: "#/components/requestBodies/Empty"}
+      responses:
+        "200": {$ref: "#/components/responses/OutsideAccount"}
+        "400": {$ref: "#/components/responses/Error"}
+  /api/outside/{outside_id}/name:
+    parameters: [{$ref: "#/components/parameters/OutsideId"}]
+    post:
+      tags: [outside]
+      x-tier: experimental
+      summary: Renames an outside account
+      requestBody: {$ref: "#/components/requestBodies/OutsideName"}
+      responses:
+        "200": {$ref: "#/components/responses/OutsideSummary"}
+        "400": {$ref: "#/components/responses/Error"}
+  /api/outside/{outside_id}/match:
+    parameters: [{$ref: "#/components/parameters/OutsideId"}]
+    post:
+      tags: [outside]
+      x-tier: experimental
+      summary: Remembers which statement account files here, so each of the person's devices matches it the same way
+      description: A key belongs to one account; adding it here drops it from the caller's others.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key]
+              properties:
+                key:
+                  type: string
+                  pattern: "^[0-9a-f]{64}$"
+                  description: >-
+                    An HMAC-SHA256 the app makes from the statement's account number with a secret only the person's
+                    devices share. The number itself is never sent.
+      responses:
+        "200": {$ref: "#/components/responses/OutsideSummary"}
+        "400": {$ref: "#/components/responses/Error"}
+  /api/outside/{outside_id}/continues:
+    parameters: [{$ref: "#/components/parameters/OutsideId"}]
+    post:
+      tags: [outside]
+      x-tier: experimental
+      summary: Joins an account that moved to a new number into the new one's history
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [into]
+              properties:
+                into: {type: [string, "null"], description: The caller's outside account this one became; null unlinks}
+      responses:
+        "200": {$ref: "#/components/responses/OutsideSummary"}
+        "400": {$ref: "#/components/responses/Error"}
+  /api/outside/{outside_id}/remove:
+    parameters: [{$ref: "#/components/parameters/OutsideId"}]
+    post:
+      tags: [outside]
+      x-tier: experimental
+      summary: Deletes an outside account and its months
+      requestBody: {$ref: "#/components/requestBodies/Empty"}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  removed: {type: string}
+  /api/statement-cards:
+    post:
+      tags: [outside]
+      x-tier: experimental
+      summary: Sends the server's admin a scrubbed copy of a statement's layout that the app couldn't read
+      description: |
+        The app makes it on the device: made-up numbers, blanked names, about 30 lines. Refuse one that still holds
+        an email address or a long run of digits.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: {type: string, maxLength: 8000}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: {type: string}
+        "400": {$ref: "#/components/responses/Error"}
 components:
   securitySchemes:
     bearer:
@@ -458,12 +976,30 @@ components:
       in: path
       required: true
       schema: {type: string}
+    Range:
+      name: range
+      in: query
+      schema: {type: string, enum: [1D, 1W, 1M, 3M], default: 1D}
+    OutsideId:
+      name: outside_id
+      in: path
+      required: true
+      schema: {type: string}
   requestBodies:
     Empty:
       required: true
       content:
         application/json:
           schema: {type: object}
+    OutsideName:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name]
+            properties:
+              name: {type: string, maxLength: 60}
   responses:
     OK:
       description: Done
@@ -482,6 +1018,21 @@ components:
             required: [error]
             properties:
               error: {type: string}
+    Sharing:
+      description: Who can see the account now
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Sharing"}
+    OutsideSummary:
+      description: OK
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/OutsideSummary"}
+    OutsideAccount:
+      description: OK
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/OutsideAccount"}
   schemas:
     Pinned:
       type: array
@@ -748,3 +1299,364 @@ components:
             net: {type: [number, "null"], description: "Net limit per share: above 0 a debit paid, below 0 a credit taken"}
             qty: {type: [number, "null"], description: "Spreads (each is the legs' ratio of contracts)"}
             submitted: {type: [string, "null"], format: date-time}
+    # ---------- experimental ----------
+    TradeStory:
+      type: object
+      required: [symbol, side, reason, orphaned, bars, levels, metrics, glossary]
+      properties:
+        symbol: {type: string}
+        title: {type: string, description: "What an option or event contract is, in words"}
+        side: {type: string, enum: [buy, sell]}
+        time: {type: [number, "null"], description: Unix seconds}
+        price: {type: [number, "null"], description: The fill price}
+        qty: {type: [number, "null"]}
+        strategy: {type: [string, "null"]}
+        strategy_title: {type: [string, "null"]}
+        reason: {type: string}
+        reason_missing: {type: boolean, description: This server has no record of placing it}
+        rule: {type: [string, "null"], description: "The trading term for the rule that fired, one of the glossary's"}
+        orphaned: {type: boolean, description: "Sold because its strategy no longer runs the account"}
+        signal_price: {type: [number, "null"], description: The price the strategy decided on}
+        entry:
+          type: [object, "null"]
+          description: The buy a sell closed
+          properties:
+            time: {type: [number, "null"], description: Unix seconds}
+            price: {type: [number, "null"]}
+            strategy_title: {type: [string, "null"]}
+        bars:
+          type: array
+          description: "Prices around the trade, oldest first; empty when there are none"
+          items:
+            type: object
+            required: [ts, close]
+            properties:
+              ts: {type: number, description: Unix seconds}
+              close: {type: number}
+        average:
+          type: [object, "null"]
+          description: The moving average the rule compared with
+          required: [label, points]
+          properties:
+            label: {type: string}
+            points:
+              type: array
+              items:
+                type: object
+                required: [ts, value]
+                properties:
+                  ts: {type: number, description: Unix seconds}
+                  value: {type: number}
+        levels:
+          type: array
+          description: "Lines to draw on the chart, e.g. the stop-loss"
+          items:
+            type: object
+            required: [term, value, label]
+            properties:
+              term: {type: string}
+              value: {type: number}
+              label: {type: string}
+        metrics:
+          type: array
+          items:
+            type: object
+            required: [term, value]
+            properties:
+              term: {type: string}
+              value: {type: string}
+              tone: {type: [string, "null"], examples: [up, down]}
+        glossary:
+          type: array
+          description: Definitions of the terms used here
+          items:
+            type: object
+            required: [term, definition]
+            properties:
+              term: {type: string}
+              definition: {type: string}
+    SymbolInfo:
+      type: object
+      properties:
+        symbol: {type: string}
+        full_name: {type: [string, "null"]}
+        exchange: {type: [string, "null"]}
+        margin_requirement: {type: [number, "null"], description: "The broker's maintenance margin, a fraction (0.5 = 50%)"}
+        kind: {type: [string, "null"], examples: [stock, etf, leveraged_etf, crypto, other], description: "other: a fund or trust the server can't place"}
+        issuer: {type: [string, "null"], description: A fund's company}
+        tracks: {type: [string, "null"], description: "What a leveraged fund follows, a ticker or a coin"}
+        leverage: {type: [number, "null"]}
+        inverse: {type: [boolean, "null"]}
+        about: {type: [string, "null"], description: One plain sentence; null when the server isn't sure}
+        today:
+          type: object
+          description: "open, high and low only during the session (always for coins)"
+          properties:
+            price: {type: number}
+            prev_close: {type: number}
+            change: {type: number}
+            change_pct: {type: number}
+            open: {type: number}
+            high: {type: number}
+            low: {type: number}
+        year:
+          type: object
+          description: The 52-week range, today included
+          required: [low, high]
+          properties:
+            low: {type: number}
+            high: {type: number}
+        days:
+          type: array
+          description: The year's daily closes, oldest first
+          items:
+            type: object
+            required: [date, close]
+            properties:
+              date: {type: string, format: date}
+              close: {type: number}
+        news:
+          type: array
+          items:
+            type: object
+            required: [headline]
+            properties:
+              headline: {type: string}
+              source: {type: [string, "null"]}
+              time: {type: [string, "null"], format: date-time}
+              url: {type: [string, "null"]}
+        entries:
+          type: array
+          description: >-
+            The filled buys behind what the account holds now, oldest first; empty when it holds none. Left out when
+            its orders don't explain the position (a transfer, a stock split).
+          items:
+            type: object
+            required: [time, price, qty]
+            properties:
+              time: {type: string, format: date-time}
+              price: {type: number}
+              qty: {type: number}
+        missing: {type: array, items: {type: string}, examples: [[news, entries]]}
+    SwitchHolding:
+      type: object
+      required: [symbol]
+      properties:
+        symbol: {type: string}
+        value: {type: [number, "null"]}
+        pl_pct: {type: [number, "null"]}
+        stop_now: {type: [boolean, "null"], description: "The new stop-loss would sell it at once, not gradually"}
+    Proposal:
+      type: object
+      required: [id, symbol, side, created, expires, status]
+      properties:
+        id: {type: string}
+        symbol: {type: string}
+        side: {type: string, enum: [buy, sell]}
+        kind: {type: [string, "null"], examples: [entry, exit, stop, trim, dip]}
+        reason: {type: [string, "null"]}
+        notional: {type: [number, "null"], description: "Buys: dollars"}
+        qty: {type: [number, "null"]}
+        part: {type: [boolean, "null"], description: "A sell of only `qty`; otherwise approving sells all that's held then"}
+        price: {type: [number, "null"], description: The price when it was proposed}
+        created: {type: string, format: date-time}
+        expires: {type: string, format: date-time}
+        status: {type: string, examples: [pending, alerted, approved, rejected, expired, failed], description: "Only pending ones can be decided; alerted: only reported"}
+        decided_by: {type: [string, "null"]}
+        error: {type: [string, "null"]}
+        order_id: {type: [string, "null"]}
+    ShareLevel:
+      type: string
+      enum: [summary, details]
+      default: summary
+      description: "summary: value and change only. details: strategy, chart, holdings and trades too"
+    Sharing:
+      type: object
+      required: [viewers, can_link, links]
+      properties:
+        viewers: {type: array, items: {type: string}}
+        can_link: {type: boolean, description: Read-only links are for paper accounts only}
+        links:
+          type: array
+          items:
+            type: object
+            required: [id, url]
+            properties:
+              id: {type: string}
+              url: {type: string, format: uri}
+              created: {type: [string, "null"], format: date-time}
+              level: {$ref: "#/components/schemas/ShareLevel"}
+    EngineStatus:
+      type: object
+      required: [engine, host, run_every_sec, running, accounts]
+      properties:
+        engine: {type: string, description: This engine's name}
+        host: {type: string}
+        run_every_sec: {type: integer}
+        started: {type: [string, "null"], format: date-time, description: The last run}
+        finished: {type: [string, "null"], format: date-time}
+        running: {type: boolean}
+        mode: {type: string, examples: [live, shadow], description: "live: trades. shadow: only records what it would do"}
+        mode_locked: {type: boolean}
+        is_admin: {type: boolean, description: The caller is the server's admin}
+        broker:
+          type: object
+          properties:
+            up: {type: boolean}
+            state: {type: string}
+            notice: {type: [string, "null"]}
+            until: {type: [string, "null"], format: date-time, description: "When it's expected back, if known"}
+        accounts:
+          type: array
+          items:
+            type: object
+            required: [id, name, role]
+            properties:
+              id: {type: string}
+              name: {type: string}
+              role: {type: string, enum: [owner, viewer]}
+              last_run: {type: [string, "null"], description: "How its last run went: ok, or what stopped it"}
+              pinned: {type: [string, "null"], description: The only engine allowed to run it}
+              lease:
+                type: [object, "null"]
+                description: The engine running it now
+                required: [engine, minutes_ago]
+                properties:
+                  engine: {type: string}
+                  minutes_ago: {type: number}
+              taken_over: {type: boolean}
+              can_take_over: {type: boolean}
+              can_hand_back: {type: boolean}
+    Policy:
+      type: object
+      description: What the server's admin sets for a person's accounts (setting names as in the account's details)
+      properties:
+        defaults: {type: object, additionalProperties: true, description: Starting settings for accounts they add}
+        locked: {type: array, items: {type: string}, description: Settings they can't change}
+        caps: {type: object, additionalProperties: {type: number}, description: Ceilings on number settings}
+    EngineTime:
+      type: object
+      required: [passes, seconds]
+      properties:
+        passes: {type: integer}
+        seconds: {type: number}
+        days: {type: integer}
+    Usage:
+      type: object
+      required: [days, people, accounts]
+      properties:
+        days: {type: integer}
+        people:
+          type: array
+          items:
+            type: object
+            required: [user, devices]
+            properties:
+              user: {type: string}
+              devices: {type: integer}
+              last_seen: {type: [string, "null"], format: date-time}
+              accounts: {type: array, items: {type: string}}
+              admin: {type: boolean}
+        accounts:
+          type: array
+          items:
+            type: object
+            required: [id, name, owner, today, period]
+            properties:
+              id: {type: string}
+              name: {type: string}
+              owner: {type: string}
+              paper: {type: boolean}
+              mode: {$ref: "#/components/schemas/TradingMode"}
+              strategy: {type: string}
+              today: {$ref: "#/components/schemas/EngineTime"}
+              period: {$ref: "#/components/schemas/EngineTime"}
+              extras: {type: object, additionalProperties: {type: [number, boolean]}, description: A server's own numbers}
+        totals: {type: object, additionalProperties: {type: [number, boolean]}}
+        engine:
+          type: object
+          properties:
+            last_pass_seconds: {type: object, additionalProperties: {type: number}, description: By account}
+            run_every_sec: {type: integer}
+    Month: {type: string, pattern: "^\\d{4}-(0[1-9]|1[0-2])$", examples: ["2026-11"]}
+    OutsideHolding:
+      type: object
+      required: [name, value]
+      properties:
+        name: {type: string}
+        symbol: {type: [string, "null"]}
+        shares: {type: [number, "null"]}
+        price: {type: [number, "null"]}
+        value: {type: number}
+    OutsideSummary:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string, pattern: "^out-", description: "Starts with out-, unlike other accounts' ids: the apps tell them apart by it"}
+        name: {type: string}
+        months: {type: integer}
+        first_month: {type: [string, "null"]}
+        last_month: {type: [string, "null"]}
+        start_month: {type: [string, "null"], description: The month whose end is the return's 0%}
+        value: {type: [number, "null"], description: At the newest month's end}
+        total_pct: {type: [number, "null"], description: Return since start_month}
+        match_keys: {type: array, items: {type: string}}
+        fees: {type: number, description: Fees paid over the months that give them}
+        fee_months: {type: integer, description: How many months that is}
+        fee_rate: {type: number, description: The latest annual fee rate (%)}
+        unvested: {type: number, description: "The newest month's unvested stock awards, never in value"}
+        continues: {type: string, description: "The account this one became; leave this one out of totals"}
+        continued_from: {type: array, items: {type: string}, description: Accounts whose months this one's history includes}
+    OutsideAccount:
+      allOf:
+        - {$ref: "#/components/schemas/OutsideSummary"}
+        - type: object
+          required: [points]
+          properties:
+            points:
+              type: array
+              description: Oldest first
+              items:
+                type: object
+                required: [month, end]
+                properties:
+                  month: {$ref: "#/components/schemas/Month"}
+                  end: {type: number}
+                  begin: {type: number}
+                  flow: {type: number, description: "Net money added, negative when taken out"}
+                  source: {type: [string, "null"], examples: [statement, manual]}
+                  return_pct: {type: [number, "null"], description: "The month's return, not counting money moved (Modified Dietz); null without a start"}
+                  total_pct: {type: [number, "null"], description: Chained since start_month}
+                  holdings: {type: integer, description: How many were saved with the month}
+                  fee: {type: number}
+                  fee_rate: {type: number}
+                  since: {type: string, description: "The month whose end this return starts from, when it covers several"}
+                  unvested: {type: number}
+                  own: {type: boolean, description: "In a joined history: whether this account itself has the month"}
+            holdings:
+              type: [object, "null"]
+              description: From the newest month that has them, biggest first
+              required: [month, rows]
+              properties:
+                month: {$ref: "#/components/schemas/Month"}
+                rows: {type: array, items: {$ref: "#/components/schemas/OutsideHolding"}}
+            market:
+              type: array
+              description: The S&P 500 and Nasdaq over the same months
+              items:
+                type: object
+                required: [symbol, name, points]
+                properties:
+                  symbol: {type: string}
+                  name: {type: string}
+                  start_month: {type: [string, "null"]}
+                  points:
+                    type: array
+                    items:
+                      type: object
+                      required: [month]
+                      properties:
+                        month: {$ref: "#/components/schemas/Month"}
+                        close: {type: number}
+                        total_pct: {type: [number, "null"]}
+            market_error: {type: [string, "null"], description: "Why market is empty, for the person"}
