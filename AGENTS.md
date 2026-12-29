@@ -1,10 +1,13 @@
-# pacabot-api
+# pacabot
 
-The public spec of the Pacabot server API: what a server must answer for the Pacabot apps to use it. Public and
-Apache 2.0, so write nothing here about any one person's deployment (hosts, accounts, names) or private
-extensions.
+Pacabot's public home: the README (the app and its downloads), the Mac app's releases (added by the apps' release
+workflow) and the public spec of the Pacabot server API: what a server must answer for the apps to use it. Public and
+Apache 2.0, so write nothing here about any one person's deployment (accounts, names; the product page's address is
+fine) or private extensions.
 
 ```
+README.md              the app first, then the API; the product page and privacy policy are linked, never copied
+images/                the README's picture (demo accounts only)
 openapi.yaml           the spec (OpenAPI 3.1); every operation has x-tier: required, control or experimental
 compatible-server.md   what the spec can't say: pairing, headers, freshness, order rules
 tests/                 checks the spec against the reference server (pacabot-core, private for now, installed alongside)
@@ -29,4 +32,6 @@ python3 -m venv .venv && .venv/bin/pip install -e ../pacabot-core pytest pyyaml 
   requiring everything the reference server happens to send.
 - These tests also run in core's CI on every core PR. A core change to an endpoint here comes with a PR here on a
   branch of the same name: each side's check uses the other's same-named branch when it exists, else main.
+- **Only the apps' release workflow makes releases here.** The Mac download link is this repo's newest release, so a
+  release for a spec version would break it: `info.version` is enough.
 - Every change is a PR, squash merged.
