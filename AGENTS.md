@@ -32,4 +32,6 @@ python3 -m venv .venv && .venv/bin/pip install -e ../pacabot-core pytest pyyaml 
   requiring everything the reference server happens to send.
 - These tests also run in core's CI on every core PR. A core change to an endpoint here comes with a PR here on a
   branch of the same name: each side's check uses the other's same-named branch when it exists, else main.
+- **Only the apps' release workflow makes releases here.** The Mac download link is this repo's newest release, so a
+  release for a spec version would break it: `info.version` is enough.
 - Every change is a PR, squash merged.
