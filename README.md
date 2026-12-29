@@ -12,7 +12,7 @@ reads your accounts, or it can show and control a trading bot on a server you ru
 - **iPhone and iPad**: [join the beta on TestFlight](https://testflight.apple.com/join/2pFkXWq8)
 - **Mac**: [download Pacabot.zip](https://github.com/cbrese/pacabot/releases/latest/download/Pacabot.zip), unzip it and
   move Pacabot to Applications
-- **More about the app**: [pacabot.cbrese.com/app](https://pacabot.cbrese.com/app), and its
+- **More about the app**: [pacabot.cbrese.com](https://pacabot.cbrese.com), and its
   [privacy policy](https://pacabot.cbrese.com/privacy)
 
 Please use paper (simulated) account keys while it's in beta. Found a problem or missing something?
