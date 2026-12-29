@@ -312,6 +312,13 @@ def test_adding_an_account_matches_the_spec(spec, client, monkeypatch):
     _check(spec, client.post("/api/accounts", json=body, **POST), "/api/accounts", "post")
 
 
+def test_removing_an_account_matches_the_spec(spec, client):
+    os.makedirs(os.path.join(ACCOUNTS_DIR, "..", "logs"), exist_ok=True)
+    _check(spec, client.post(f"/api/a/{ACCOUNT}/remove", json={}, **POST), "/api/a/{id}/remove", "post")
+    assert client.get("/api/accounts", environ_base=LOCAL).get_json()["accounts"] == []
+    shutil.rmtree(os.path.join(ACCOUNTS_DIR, ".removed"), ignore_errors=True)
+
+
 def test_adding_devices_and_people_matches_the_spec(spec, client, monkeypatch):
     monkeypatch.setattr(pairing, "addresses", lambda *a: ["https://a.example"])
     monkeypatch.setattr(web, "TRUST", {"local", "token"})

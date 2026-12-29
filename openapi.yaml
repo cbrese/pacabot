@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Pacabot server API
-  version: 1.8.0
+  version: 1.9.0
   license: {name: Apache 2.0, identifier: Apache-2.0}
   summary: What a Pacabot server answers, so the Pacabot apps can use it.
   description: |
@@ -633,6 +633,30 @@ paths:
       summary: Who can see the account (owner only)
       responses:
         "200": {$ref: "#/components/responses/Sharing"}
+  /api/a/{id}/remove:
+    parameters: [{$ref: "#/components/parameters/AccountId"}]
+    post:
+      tags: [control]
+      x-tier: experimental
+      summary: Takes a paper account off this server (owner only)
+      description: |
+        The server stops trading the account and deletes its broker keys. Nothing changes at the broker: positions and
+        open orders stay. It must work when the broker no longer knows the account. Refuse live accounts (400), and
+        answer 409 when the account can't be removed right now (it's being traded).
+      requestBody: {$ref: "#/components/requestBodies/Empty"}
+      responses:
+        "200":
+          description: Removed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: {type: string}
+                  removed: {type: boolean}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
   /api/a/{id}/viewers:
     parameters: [{$ref: "#/components/parameters/AccountId"}]
     post:
