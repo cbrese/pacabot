@@ -304,6 +304,11 @@ def test_run_now_matches_the_spec(spec, client, monkeypatch):
     monkeypatch.setattr(web.subprocess, "Popen", lambda *a, **k: None)
     out = _check(spec, client.post("/api/engine/run", json={}, **POST), "/api/engine/run", "post")
     assert out["started"] == [ACCOUNT]
+    out = _check(spec, client.post(f"/api/a/{ACCOUNT}/run", json={}, **POST), "/api/a/{id}/run", "post")
+    assert out["started"] == [ACCOUNT]
+    monkeypatch.setattr(web, "_pass_alive", lambda: True)
+    busy = client.post(f"/api/a/{ACCOUNT}/run", json={}, **POST)
+    assert busy.status_code == 409 and not _errors(spec, "/api/a/{id}/run", "post", busy.get_json(), "409")
 
 
 def test_adding_an_account_matches_the_spec(spec, client, monkeypatch):
