@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Pacabot server API
-  version: 1.9.0
+  version: 1.11.0
   license: {name: Apache 2.0, identifier: Apache-2.0}
   summary: What a Pacabot server answers, so the Pacabot apps can use it.
   description: |
@@ -1323,6 +1323,8 @@ components:
             net: {type: [number, "null"], description: "Net limit per share: above 0 a debit paid, below 0 a credit taken"}
             qty: {type: [number, "null"], description: "Spreads (each is the legs' ratio of contracts)"}
             submitted: {type: [string, "null"], format: date-time}
+            opened: {type: [number, "null"], description: "Closing orders: net per share it was opened at, signed like net (profit = -(opened + net) x qty x 100); null or absent when unknown"}
+            max_loss: {type: [number, "null"], description: "Opening orders: the most the whole order can lose, in dollars; null or absent when unknown"}
     # ---------- experimental ----------
     TradeStory:
       type: object
