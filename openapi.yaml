@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Pacabot server API
-  version: 1.9.0
+  version: 1.10.0
   license: {name: Apache 2.0, identifier: Apache-2.0}
   summary: What a Pacabot server answers, so the Pacabot apps can use it.
   description: |
@@ -59,6 +59,12 @@ paths:
               properties:
                 code: {type: string}
                 name: {type: string, description: "The device's name, e.g. iPhone, shown in the device list"}
+                read_only:
+                  type: boolean
+                  default: false
+                  description: |
+                    Optional. Ask for a token that can look but change nothing (for a script or an assistant): the
+                    server answers 403 to anything but a GET made with it.
       responses:
         "200":
           description: "The device's token. Send it as `Authorization: Bearer <token>` from now on."
@@ -70,6 +76,11 @@ paths:
                 properties:
                   user: {type: string}
                   token: {type: string}
+                  read_only:
+                    type: boolean
+                    description: |
+                      The token is read-only. Left out by servers without read-only tokens: they ignore the request's
+                      `read_only` and give a full token.
         "403": {$ref: "#/components/responses/Error"}
   /api/whoami:
     get:
