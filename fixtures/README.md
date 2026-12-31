@@ -3,7 +3,7 @@
 Inputs and expected results for what a server and an app both work out. The apps can read Alpaca directly, without a
 server, and must then show the same numbers and names a server would. One set of cases, run by both:
 
-- the reference server: `tests/test_fixtures.py` here, which also runs in its CI
+- the reference server: its own tests (`tests/test_shared_fixtures.py` in pacabot-core), which the check here runs too
 - the apps: their own tests, which get this folder first
 
 A change to one of these calculations starts with its case here, on a branch of the same name in each repo.
