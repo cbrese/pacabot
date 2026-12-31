@@ -10,6 +10,7 @@ README.md              the app first, then the API; the product page and privacy
 images/                the README's picture (demo accounts only)
 openapi.yaml           the spec (OpenAPI 3.1); every operation has x-tier: required, control or experimental
 compatible-server.md   what the spec can't say: pairing, headers, freshness, order rules
+fixtures/              inputs and expected results for what a server and an app both work out; both sides' tests run them
 tests/                 checks the spec against the reference server (pacabot-core, private for now, installed alongside)
 ```
 
@@ -30,6 +31,8 @@ python3 -m venv .venv && .venv/bin/pip install -e ../pacabot-core pytest pyyaml 
   `tests/test_openapi.py` with the reason: a test fails for any route in neither place.
 - **Lenient by design.** The apps decode leniently: say which fields may be missing or null rather than
   requiring everything the reference server happens to send.
+- **A calculation both sides make starts with its case in `fixtures/`** (its README has the rules), then changes in core
+  and the apps on branches of the same name. Expected results are what a person should see, not a copy of one side's output.
 - These tests also run in core's CI on every core PR. A core change to an endpoint here comes with a PR here on a
   branch of the same name: each side's check uses the other's same-named branch when it exists, else main.
 - **Only the apps' release workflow makes releases here.** The Mac download link is this repo's newest release, so a

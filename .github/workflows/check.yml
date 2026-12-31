@@ -36,4 +36,8 @@ jobs:
           echo "Core branch: $ref"
           git -c http.extraheader="$auth" clone --depth 1 --branch "$ref" "$url" ../core
       - run: pip install -e ../core pytest pyyaml openapi-spec-validator
-      - run: python -m pytest -q --tb=line tests  # public logs: no tracebacks of the private server's code
+      - run: python -m pytest -q --tb=line --disable-warnings tests  # public logs: no tracebacks or warnings with the private server's code
+      - name: Run the shared fixtures on it
+        env:
+          PACABOT_FIXTURES: ${{ github.workspace }}/fixtures
+        run: python -m pytest -q --tb=line --disable-warnings ../core/tests/test_shared_fixtures.py
