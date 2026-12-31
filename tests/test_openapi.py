@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 import yaml
@@ -257,12 +258,11 @@ def test_a_trade_matches_the_spec(spec, client, monkeypatch):
                             client_order_id="exit-AAPL-20261218")
     monkeypatch.setattr(config.Account, "trading_client", lambda self: SimpleNamespace(get_order_by_id=lambda i: order))
     monkeypatch.setattr(trade_story, "_bars", lambda *a: [(when, 190.0)])
-    row = {"symbol": "AAPL", "key": "", "avg_cost": "", "ref_price": ""}
-    fake(monkeypatch, "trade_log", lambda acct, limit=0: [  # newest first
-        {**row, "order_id": "o1", "side": "sell", "time": when.isoformat(), "reason": "stop-loss", "avg_cost": "200",
-         "ref_price": "191", "key": "exit-AAPL-20261218"},
-        {**row, "order_id": "o0", "side": "buy", "time": when.isoformat(), "reason": "uptrend",
-         "key": "entry-AAPL-20261217"}])
+    log = Path(config.Account(ACCOUNT).trade_log)
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text("time,account,symbol,side,kind,reason,notional,qty,ref_price,avg_cost,order_id,key\n"
+                   f"{when.isoformat()},paper,AAPL,buy,entry,uptrend,600,,,,o0,entry-AAPL-20261217\n"
+                   f"{when.isoformat()},paper,AAPL,sell,exit,stop-loss,,3,191,200,o1,exit-AAPL-20261218\n")
     out = _check(spec, client.get(f"/api/a/{ACCOUNT}/orders/o1", environ_base=LOCAL), "/api/a/{id}/orders/{order_id}")
     assert out["entry"] and out["levels"] and out["metrics"] and out["glossary"]
 
