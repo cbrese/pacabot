@@ -1,0 +1,245 @@
+[
+  {"case": "Returns leave out deposits, count them from mid-month, and chain; a gap has no return",
+   "steps": [
+     {"create": "a", "name": "  A   acct "},
+     {"month": "a", "values": {"month": "2026-01", "end": 100, "begin": 95}},
+     {"month": "a", "values": {"month": "2026-02", "end": 110, "flow": 5}},
+     {"month": "a", "values": {"month": "2026-04", "end": 120}},
+     {"month": "a", "values": {"month": "2026-05", "end": 130, "flow": -2}}],
+   "expect": {
+     "a": {"name": "A acct",
+       "months": 4,
+       "first_month": "2026-01",
+       "last_month": "2026-05",
+       "start_month": "2025-12",
+       "value": 130.0,
+       "total_pct": 21.53,
+       "points": [
+         {"month": "2026-01", "return_pct": 5.26, "total_pct": 5.26, "end": 100.0, "flow": 0.0},
+         {"month": "2026-02", "return_pct": 4.88, "total_pct": 10.4, "end": 110.0, "flow": 5.0},
+         {"month": "2026-04", "return_pct": null, "total_pct": 10.4, "end": 120.0, "flow": 0.0},
+         {"month": "2026-05", "return_pct": 10.08, "total_pct": 21.53, "end": 130.0, "flow": -2.0}]}}},
+  {"case": "The first month without a start is the zero point",
+   "steps": [
+     {"create": "a", "name": "A"},
+     {"month": "a", "values": {"month": "2026-01", "end": 200}},
+     {"month": "a", "values": {"month": "2026-02", "end": 210}}],
+   "expect": {
+     "a": {"start_month": "2026-01",
+       "total_pct": 5.0,
+       "points": [
+         {"month": "2026-01", "return_pct": null, "total_pct": 0.0},
+         {"month": "2026-02", "return_pct": 5.0, "total_pct": 5.0}]}}},
+  {"case": "A year boundary is one month after another",
+   "steps": [
+     {"create": "a", "name": "A"},
+     {"month": "a", "values": {"month": "2025-12", "end": 100}},
+     {"month": "a", "values": {"month": "2026-01", "end": 110}}],
+   "expect": {
+     "a": {"start_month": "2025-12",
+       "total_pct": 10.0,
+       "points": [
+         {"month": "2025-12", "return_pct": null, "total_pct": 0.0},
+         {"month": "2026-01", "return_pct": 10.0, "total_pct": 10.0}]}}},
+  {"case": "Rounds the way Python does, on the number's exact digits (1.775 is just under)",
+   "steps": [
+     {"create": "a", "name": "A"},
+     {"month": "a", "values": {"month": "2026-01", "end": 1017.75, "begin": 1000}},
+     {"month": "a", "values": {"month": "2026-02", "end": 1.005, "flow": -1016.74}},
+     {"month": "a", "values": {"month": "2026-03", "end": 2.675, "flow": 1.67}}],
+   "expect": {
+     "a": {"value": 2.67,
+       "points": [
+         {"month": "2026-01", "return_pct": 1.77, "total_pct": 1.77, "end": 1017.75, "flow": 0.0},
+         {"month": "2026-02", "return_pct": 0.0, "total_pct": 1.77, "end": 1.0, "flow": -1016.74},
+         {"month": "2026-03", "return_pct": 0.0, "total_pct": 1.77, "end": 2.67, "flow": 1.67}]}}},
+  {"case": "The month an account is opened or emptied counts the money for the whole month",
+   "steps": [
+     {"create": "a", "name": "A"},
+     {"month": "a", "values": {"month": "2026-01", "end": 1010, "begin": 0, "flow": 1000}},
+     {"month": "a", "values": {"month": "2026-02", "end": 1030}},
+     {"month": "a", "values": {"month": "2026-03", "end": 0, "flow": -1050}}],
+   "expect": {
+     "a": {"points": [
+         {"month": "2026-01", "return_pct": 1.0, "total_pct": 1.0},
+         {"month": "2026-02", "return_pct": 1.98, "total_pct": 3.0},
+         {"month": "2026-03", "return_pct": 1.94, "total_pct": 5.0}]}}},
+  {"case": "Fees are summed and the newest rate kept; holdings are cleaned, biggest first, from the newest month that has them",
+   "steps": [
+     {"create": "a", "name": "A"},
+     {"month": "a", "values": {"month": "2026-01", "end": 100, "begin": 95, "fee": 1.25, "fee_rate": 1.1, "holdings": [{"name": "Old", "value": 100}]}},
+     {"month": "a", "values": {"month": "2026-02", "end": 130, "flow": 25, "fee": 1.3, "fee_rate": 0.9, "holdings": [{"name": "  A   fund ", "symbol": " vti ", "shares": 1.23456789, "price": 2.3456785, "value": 30}, {"name": "Cash", "value": 100.005}, {"name": "", "symbol": "brk.b", "value": -40}, {"name": "Bond 5%", "symbol": "NOT A SYMBOL", "value": 30}]}},
+     {"month": "a", "values": {"month": "2026-03", "end": 131}}],
+   "expect": {
+     "a": {"fees": 2.55,
+       "fee_months": 2,
+       "fee_rate": 0.9,
+       "holdings": {"month": "2026-02", "rows": [{"name": "Cash", "value": 100.0}, {"name": "BRK.B", "symbol": "BRK.B", "value": -40.0}, {"name": "A fund", "price": 2.345678, "shares": 1.234568, "symbol": "VTI", "value": 30.0}, {"name": "Bond 5%", "value": 30.0}]},
+       "points": [
+         {"month": "2026-01", "holdings": 1, "fee": 1.25, "fee_rate": 1.1},
+         {"month": "2026-02", "holdings": 4, "fee": 1.3, "fee_rate": 0.9},
+         {"month": "2026-03", "holdings": 0, "fee": null, "fee_rate": null}]}}},
+  {"case": "Unvested awards are shown beside the value, never in it",
+   "steps": [
+     {"create": "a", "name": "A"},
+     {"month": "a", "values": {"month": "2026-01", "end": 100, "begin": 100, "unvested": 50}},
+     {"month": "a", "values": {"month": "2026-02", "end": 110, "unvested": 70.129}}],
+   "expect": {
+     "a": {"value": 110.0,
+       "unvested": 70.13,
+       "total_pct": 10.0,
+       "points": [
+         {"month": "2026-01", "return_pct": 0.0, "unvested": 50.0},
+         {"month": "2026-02", "return_pct": 10.0, "unvested": 70.13}]}}},
+  {"case": "A statement covering several months is one step from its start; a later one adds only what's new",
+   "steps": [
+     {"create": "a", "name": "A"},
+     {"month": "a", "values": {"month": "2026-03", "end": 110, "begin": 100, "since": "2025-12"}},
+     {"month": "a", "values": {"month": "2026-06", "end": 140, "begin": 100, "flow": 20, "since": "2025-12"}}],
+   "expect": {
+     "a": {"start_month": "2025-12",
+       "total_pct": 19.17,
+       "points": [
+         {"month": "2026-03", "return_pct": 10.0, "total_pct": 10.0, "since": "2025-12"},
+         {"month": "2026-06", "return_pct": 8.33, "total_pct": 19.17, "since": "2025-12"}]}}},
+  {"case": "A statement over months already saved gets no return, and one from the month before is a usual month",
+   "steps": [
+     {"create": "a", "name": "A"},
+     {"month": "a", "values": {"month": "2026-01", "end": 100, "begin": 95}},
+     {"month": "a", "values": {"month": "2026-02", "end": 110, "since": "2026-01"}},
+     {"month": "a", "values": {"month": "2026-03", "end": 120, "begin": 95, "since": "2025-12"}}],
+   "expect": {
+     "a": {"points": [
+         {"month": "2026-01", "return_pct": 5.26, "total_pct": 5.26, "since": null},
+         {"month": "2026-02", "return_pct": 10.0, "total_pct": 15.79, "since": null},
+         {"month": "2026-03", "return_pct": null, "total_pct": 15.79, "since": "2025-12"}]}}},
+  {"case": "A moved account's months join the one it moved to: the transfer cancels out",
+   "steps": [
+     {"create": "a", "name": "Old"},
+     {"create": "b", "name": "New"},
+     {"month": "a", "values": {"month": "2026-01", "end": 1000, "begin": 980}},
+     {"month": "a", "values": {"month": "2026-02", "end": 0, "flow": -1010}},
+     {"month": "b", "values": {"month": "2026-02", "end": 1020, "begin": 0, "flow": 1010}},
+     {"month": "b", "values": {"month": "2026-03", "end": 1050}},
+     {"continue": "a", "into": "b"},
+     {"continue": "b", "into": "a", "error": "That account already continues as this one."}],
+   "closes": {"SPY": {"2025-12": 100, "2026-01": 101, "2026-02": 103, "2026-03": 102}, "QQQ": {"2025-12": 200, "2026-01": 210, "2026-03": 220}},
+   "expect": {
+     "b": {"start_month": "2025-12",
+       "months": 3,
+       "total_pct": 7.14,
+       "points": [
+         {"month": "2026-01", "return_pct": 2.04, "total_pct": 2.04, "end": 1000.0, "flow": 0.0, "own": false},
+         {"month": "2026-02", "return_pct": 2.0, "total_pct": 4.08, "end": 1020.0, "flow": 0.0, "own": true},
+         {"month": "2026-03", "return_pct": 2.94, "total_pct": 7.14, "end": 1050.0, "flow": 0.0, "own": true}],
+       "market": {"SPY": [{"month": "2025-12", "total_pct": 0.0}, {"month": "2026-01", "total_pct": 1.0}, {"month": "2026-02", "total_pct": 3.0}, {"month": "2026-03", "total_pct": 2.0}], "QQQ": [{"month": "2025-12", "total_pct": 0.0}, {"month": "2026-01", "total_pct": 5.0}, {"month": "2026-03", "total_pct": 5.0}]}},
+     "a": {"months": 2,
+       "points": [
+         {"month": "2026-01", "return_pct": 2.04},
+         {"month": "2026-02", "return_pct": 1.0}],
+       "market": {"SPY": [{"month": "2025-12", "total_pct": 0.0}, {"month": "2026-01", "total_pct": 1.0}, {"month": "2026-02", "total_pct": 3.0}], "QQQ": [{"month": "2025-12", "total_pct": 0.0}, {"month": "2026-01", "total_pct": 5.0}]}}}},
+  {"case": "A moved account with a missing month leaves that month without a return, and the market skips it too",
+   "steps": [
+     {"create": "a", "name": "Old"},
+     {"create": "b", "name": "New"},
+     {"month": "a", "values": {"month": "2026-01", "end": 1000, "begin": 980}},
+     {"month": "a", "values": {"month": "2026-03", "end": 1100}},
+     {"month": "b", "values": {"month": "2026-01", "end": 500, "begin": 490}},
+     {"month": "b", "values": {"month": "2026-02", "end": 505}},
+     {"month": "b", "values": {"month": "2026-03", "end": 510}},
+     {"month": "b", "values": {"month": "2026-04", "end": 1620, "flow": 1100}},
+     {"month": "a", "values": {"month": "2026-04", "end": 0, "flow": -1100}},
+     {"continue": "a", "into": "b"}],
+   "closes": {"SPY": {"2025-12": 100, "2026-01": 101, "2026-02": 103, "2026-03": 102, "2026-04": 104}},
+   "expect": {
+     "b": {"total_pct": 2.67,
+       "points": [
+         {"month": "2026-01", "return_pct": 2.04, "total_pct": 2.04, "end": 1500.0},
+         {"month": "2026-02", "return_pct": null, "total_pct": 2.04, "end": 505.0},
+         {"month": "2026-03", "return_pct": null, "total_pct": 2.04, "end": 1610.0},
+         {"month": "2026-04", "return_pct": 0.62, "total_pct": 2.67, "end": 1620.0}],
+       "market": {"SPY": [{"month": "2025-12", "total_pct": 0.0}, {"month": "2026-01", "total_pct": 1.0}, {"month": "2026-02", "total_pct": 1.0}, {"month": "2026-03", "total_pct": 1.0}, {"month": "2026-04", "total_pct": 2.98}], "QQQ": []}}}},
+  {"case": "A joined history stops at the newest account's last month",
+   "steps": [
+     {"create": "a", "name": "Old"},
+     {"create": "b", "name": "New"},
+     {"month": "a", "values": {"month": "2026-01", "end": 1000, "begin": 980}},
+     {"month": "a", "values": {"month": "2026-02", "end": 1010}},
+     {"month": "a", "values": {"month": "2026-03", "end": 1020}},
+     {"month": "b", "values": {"month": "2026-01", "end": 500, "begin": 490}},
+     {"month": "b", "values": {"month": "2026-02", "end": 505}},
+     {"continue": "a", "into": "b"}],
+   "expect": {
+     "b": {"last_month": "2026-02",
+       "value": 1515.0,
+       "points": [
+         {"month": "2026-01", "return_pct": 2.04, "total_pct": 2.04},
+         {"month": "2026-02", "return_pct": 1.0, "total_pct": 3.06}]}}},
+  {"case": "An account that ended before the next began leaves the next one's months whole",
+   "steps": [
+     {"create": "a", "name": "Old"},
+     {"create": "b", "name": "New"},
+     {"month": "a", "values": {"month": "2025-10", "end": 1000, "begin": 980}},
+     {"month": "b", "values": {"month": "2026-01", "end": 500, "begin": 490}},
+     {"month": "b", "values": {"month": "2026-02", "end": 505}},
+     {"continue": "a", "into": "b"}],
+   "expect": {
+     "b": {"months": 3,
+       "points": [
+         {"month": "2025-10", "return_pct": 2.04, "total_pct": 2.04},
+         {"month": "2026-01", "return_pct": 2.04, "total_pct": 4.12},
+         {"month": "2026-02", "return_pct": 1.0, "total_pct": 5.16}]}}},
+  {"case": "The market follows the account's own months: a gap is skipped, a missing close leaves its month out",
+   "steps": [
+     {"create": "a", "name": "A"},
+     {"month": "a", "values": {"month": "2026-01", "end": 100, "begin": 95}},
+     {"month": "a", "values": {"month": "2026-02", "end": 110}},
+     {"month": "a", "values": {"month": "2026-04", "end": 120}},
+     {"month": "a", "values": {"month": "2026-05", "end": 130}}],
+   "closes": {"SPY": {"2025-12": 100, "2026-01": 101, "2026-02": 103, "2026-03": 102, "2026-04": 104, "2026-05": 108}, "QQQ": {"2026-01": 200, "2026-02": 210}},
+   "expect": {
+     "a": {"start_month": "2025-12",
+       "points": [
+         {"month": "2026-01", "return_pct": 5.26, "total_pct": 5.26},
+         {"month": "2026-02", "return_pct": 10.0, "total_pct": 15.79},
+         {"month": "2026-04", "return_pct": null, "total_pct": 15.79},
+         {"month": "2026-05", "return_pct": 8.33, "total_pct": 25.44}],
+       "market": {"SPY": [{"month": "2025-12", "total_pct": 0.0}, {"month": "2026-01", "total_pct": 1.0}, {"month": "2026-02", "total_pct": 3.0}, {"month": "2026-04", "total_pct": 3.0}, {"month": "2026-05", "total_pct": 6.96}], "QQQ": []}}}},
+  {"case": "Months can be replaced and removed",
+   "steps": [
+     {"create": "a", "name": "A"},
+     {"month": "a", "values": {"month": "2026-01", "end": 100, "begin": 95}},
+     {"month": "a", "values": {"month": "2026-02", "end": 110}},
+     {"month": "a", "values": {"month": "2026-02", "end": 105}},
+     {"remove": "a", "which": "2026-01"},
+     {"remove": "a", "which": "2026-01", "error": "There's no such month."},
+     {"rename": "a", "name": " Roth   IRA "}],
+   "expect": {
+     "a": {"name": "Roth IRA",
+       "months": 1,
+       "points": [
+         {"month": "2026-02", "return_pct": null, "total_pct": 0.0, "end": 105.0}]}}},
+  {"case": "What can't be right is refused in plain words, and nothing changes",
+   "steps": [
+     {"create": "a", "name": "A"},
+     {"create": "x", "name": "   ", "error": "Give the account a name."},
+     {"create": "x", "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn", "error": "Keep the name under 60 characters."},
+     {"month": "a", "values": {"month": "2026-01", "end": 100, "begin": 95}},
+     {"month": "a", "values": {"month": "2026-13", "end": 100}, "error": "The month should look like 2026-11."},
+     {"month": "a", "values": {"month": "2099-01", "end": 100}, "error": "That month hasn't happened yet."},
+     {"month": "a", "values": {"month": "2026-02", "end": -1}, "error": "The ending value can't be below zero."},
+     {"month": "a", "values": {"month": "2026-02", "end": 20000000000.0}, "error": "The ending value looks wrong."},
+     {"month": "a", "values": {"month": "2026-02", "end": 100, "fee": -1}, "error": "The fee can't be below zero."},
+     {"month": "a", "values": {"month": "2026-02", "end": 100, "fee_rate": 12}, "error": "A fee rate over 10% a year looks wrong."},
+     {"month": "a", "values": {"month": "2026-02", "end": 100, "since": "2026-02"}, "error": "The period should start before the statement's month."},
+     {"month": "a", "values": {"month": "2026-02", "end": 100, "holdings": [{"name": " ", "value": 1}]}, "error": "A holding is missing its name."},
+     {"month": "a", "values": {"month": "2026-02", "end": 100, "holdings": [{"name": "x", "price": -1, "value": 1}]}, "error": "A price can't be negative."},
+     {"month": "a", "values": {"month": "2026-02", "end": 1000000}, "error": "That makes the month's return +999,900%: check the values and the money added."},
+     {"month": "a", "values": {"month": "2026-02", "end": 2}, "error": "That makes the month's return -98%: check the values and the money added."},
+     {"month": "a", "values": {"month": "2026-01", "end": 1000, "begin": 95}, "error": "That makes the month's return +953%: check the values and the money added."},
+     {"continue": "a", "into": "a", "error": "That account already continues as this one."}],
+   "expect": {
+     "a": {"months": 1,
+       "points": [
+         {"month": "2026-01", "end": 100.0}]}}}
+]

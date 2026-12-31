@@ -1,0 +1,47 @@
+{
+  "companies": [
+    {"from": "Meta Platforms, Inc. Class A Common Stock", "to": "Meta Platforms"},
+    {"from": "NVIDIA Corporation Common Stock", "to": "Nvidia"},
+    {"from": "Bitcoin  / US Dollar", "to": "Bitcoin"},
+    {"from": "Direxion Shares ETF Trust Direxion Daily Semiconductor Bull 3X Shares", "to": "Direxion Daily Semiconductor Bull 3X Shares"},
+    {"from": "ProShares Trust II ProShares Ultra Bitcoin ETF", "to": "ProShares Ultra Bitcoin ETF"},
+    {"from": "SERVICENOW, INC.", "to": "Servicenow"},
+    {"from": "O'REILLY AUTOMOTIVE, INC.", "to": "O'Reilly Automotive"},
+    {"from": "T-MOBILE US, INC.", "to": "T-Mobile Us"},
+    {"from": "3D SYSTEMS CORP.", "to": "3D Systems"},
+    {"from": "IBM", "to": "IBM"},
+    {"from": "Alphabet Inc. Class C Capital Stock", "to": "Alphabet"},
+    {"from": "Alibaba Group Holding Limited American Depositary Shares", "to": "Alibaba Group Holding Limited"},
+    {"from": "SPDR S&P 500 ETF Trust", "to": "SPDR S&P 500 ETF Trust"},
+    {"from": "", "to": ""}
+  ],
+  "symbols": [
+    {"from": "QQQ261223C00637000", "to": "QQQ Dec 23 $637 call"},
+    {"from": "QQQ261223P00632000", "to": "QQQ Dec 23 $632 put"},
+    {"from": "NVDA270115C00187500", "to": "NVDA Jan 15 $187.50 call"},
+    {"from": "GME1261218P00012500", "to": "GME1 Dec 18 $12.50 put"},
+    {"from": "F270305C00009000", "to": "F Mar 5 $9 call"},
+    {"from": "NVR270115C10000000", "to": "NVR Jan 15 $10000 call"},
+    {"from": "BTC/USD", "to": "BTC"},
+    {"from": "USDC/USD", "to": "USDC"},
+    {"from": "NVDA", "to": "NVDA"},
+    {"from": "BRK.B", "to": "BRK.B"},
+    {"from": "1QQ261223C00637000", "to": "1QQ261223C00637000"},
+    {"from": "QQQ261223X00637000", "to": "QQQ261223X00637000"}
+  ],
+  "order_keys": [
+    {"from": "entry-NVDA-20261218-t1", "to": "entry"},
+    {"from": "dip-NVDA-20261218", "to": "dip"},
+    {"from": "exit-NVDA-20261218", "to": "exit"},
+    {"from": "stop-DROP-20261216", "to": "stop"},
+    {"from": "trim-NVDA-20261218", "to": "trim"},
+    {"from": "spread-open-MU-20261218", "to": "entry"},
+    {"from": "spread-close-MU-20261218", "to": "exit"},
+    {"from": "condor-open-SPY-20261218", "to": "entry"},
+    {"from": "condor-close-SPY-20261218", "to": "exit"},
+    {"from": "spread", "to": null},
+    {"from": "agent-NVDA-20261218", "to": null},
+    {"from": "7f0c2f0e-7c1b-4d0b-9a55-3f0f3c1f0a11", "to": null},
+    {"from": "", "to": null}
+  ]
+}
