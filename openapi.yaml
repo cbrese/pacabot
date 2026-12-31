@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Pacabot server API
-  version: 1.13.0
+  version: 1.13.1
   license: {name: Apache 2.0, identifier: Apache-2.0}
   summary: What a Pacabot server answers, so the Pacabot apps can use it.
   description: |
@@ -1547,7 +1547,7 @@ components:
         started: {type: [string, "null"], format: date-time, description: The last run}
         finished: {type: [string, "null"], format: date-time}
         running: {type: boolean}
-        mode: {type: string, examples: [live, shadow], description: "live: trades. shadow: only records what it would do"}
+        mode: {type: string, examples: [live, shadow], description: "live: trades. shadow: stands by, trades only accounts it took over"}
         mode_locked: {type: boolean}
         is_admin: {type: boolean, description: The caller is the server's admin}
         broker:

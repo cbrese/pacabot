@@ -125,7 +125,7 @@ LEFT_OUT = {
     # hand out or replace an account's broker keys
     "GET /api/a/{}/direct", "POST /api/a/{}/direct/keys", "POST /api/a/{}/direct/remove", "POST /api/a/{}/keys",
     # moving accounts between two of the reference server's own engines
-    "GET /api/a/{}/state", "POST /api/a/{}/state", "GET /api/a/{}/shadow", "POST /api/engine/mode",
+    "GET /api/a/{}/state", "POST /api/a/{}/state", "POST /api/engine/mode",
     "POST /api/engine/takeover/{}", "POST /api/engine/handback/{}",
     # the server admin's own tools: the apps don't use them
     "GET /api/invites", "POST /api/invites/{}/revoke", "GET /api/users", "POST /api/users/{}/policy",
