@@ -187,6 +187,14 @@ def test_unknown_account_is_a_404_with_an_error(spec, client):
     assert not _errors(spec, "/api/a/{id}/summary", "get", resp.get_json(), "404")
 
 
+@pytest.mark.parametrize("path", ["/api/whoami", "/api/a/nope"])
+def test_every_answer_says_the_specs_major_version(spec, client, path):
+    headers = client.get(path, environ_base=LOCAL).headers
+    major = int(spec["info"]["version"].split(".")[0])
+    assert int(headers["X-Pacabot-API"]) == major
+    assert 1 <= int(headers["X-Pacabot-API-Oldest"]) <= major
+
+
 def test_posts_need_the_client_header(client):
     resp = client.post(f"/api/a/{ACCOUNT}/notes", json={"text": "hi"}, environ_base=LOCAL)
     assert resp.status_code == 403

@@ -51,6 +51,10 @@ that server's code, so they can't be run from this repo alone yet.
 or remove something the apps depend on. `experimental` endpoints are the exception: they may change or go in
 a minor version. The apps decode leniently: a field a server leaves out gets a default.
 
+A server says its major version, and the oldest one it still works with, in two headers on every answer
+([compatible-server.md](compatible-server.md#headers)). The apps compare them with their own and say which side needs
+an update.
+
 ## License
 
 [Apache License 2.0](LICENSE).
