@@ -5,9 +5,13 @@
     {"from": "Bitcoin  / US Dollar", "to": "Bitcoin"},
     {"from": "Direxion Shares ETF Trust Direxion Daily Semiconductor Bull 3X Shares", "to": "Direxion Daily Semiconductor Bull 3X Shares"},
     {"from": "ProShares Trust II ProShares Ultra Bitcoin ETF", "to": "ProShares Ultra Bitcoin ETF"},
+    {"from": "ProShares Trust UltraPro QQQ", "to": "UltraPro QQQ"},
+    {"from": "GraniteShares ETF Trust GraniteShares 2x Long NVDA Daily ETF", "to": "GraniteShares 2x Long NVDA Daily ETF"},
+    {"from": "Tidal Trust II Defiance Daily Target 2X Long MSTR ETF", "to": "Defiance Daily Target 2X Long MSTR ETF"},
+    {"from": "Tidal ETF Trust SoFi Select 500 ETF", "to": "SoFi Select 500 ETF"},
     {"from": "SERVICENOW, INC.", "to": "Servicenow"},
     {"from": "O'REILLY AUTOMOTIVE, INC.", "to": "O'Reilly Automotive"},
-    {"from": "T-MOBILE US, INC.", "to": "T-Mobile Us"},
+    {"from": "COCA-COLA COMPANY", "to": "Coca-Cola Company"},
     {"from": "3D SYSTEMS CORP.", "to": "3D Systems"},
     {"from": "IBM", "to": "IBM"},
     {"from": "Alphabet Inc. Class C Capital Stock", "to": "Alphabet"},
@@ -40,7 +44,7 @@
     {"from": "condor-open-SPY-20261218", "to": "entry"},
     {"from": "condor-close-SPY-20261218", "to": "exit"},
     {"from": "spread", "to": null},
-    {"from": "agent-NVDA-20261218", "to": null},
+    {"from": "other-NVDA-20261218", "to": null},
     {"from": "7f0c2f0e-7c1b-4d0b-9a55-3f0f3c1f0a11", "to": null},
     {"from": "", "to": null}
   ]
