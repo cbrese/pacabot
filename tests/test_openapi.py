@@ -5,6 +5,8 @@ import json
 import os
 import re
 import shutil
+import subprocess
+import sys
 from datetime import datetime, timezone
 
 import pytest
@@ -12,7 +14,7 @@ import yaml
 from openapi_schema_validator import OAS31Validator
 from openapi_spec_validator import validate
 
-from pacabot_core import pairing
+from pacabot_core import config, lease, pairing
 from pacabot_core.paths import ACCOUNTS_DIR
 from pacabot_core.web import app as web
 
@@ -23,6 +25,15 @@ ACCOUNT = "t-spec"
 SNAP = {"number": "PA000", "status": "ACTIVE", "equity": 100.0, "cash": 50.0, "invested": 50.0, "broker_equity": 98.0, "day_change": 1.0,
         "day_change_pct": 1.0, "market_open": False, "next_open": "2026-12-18T09:30:00-05:00",
         "next_close": "2026-12-18T16:00:00-05:00"}
+
+
+def fake(monkeypatch, name, value):
+    """Replaces a name in every module of the server's web package that has it, so it doesn't matter which one that is."""
+    modules = [m for path, m in list(sys.modules.items()) if path.startswith("pacabot_core.web.")]
+    found = [(m, n) for m in modules for n in (name, f"_{name}") if hasattr(m, n)]
+    assert found, f"the server has no {name}"
+    for module, n in found:
+        monkeypatch.setattr(module, n, value)
 
 
 @pytest.fixture(scope="module")
@@ -45,13 +56,13 @@ def client(monkeypatch):
         def get_all_positions(self):
             return []
 
-    monkeypatch.setattr(web, "account_snapshot", lambda acct: dict(SNAP))
-    monkeypatch.setattr(web, "equity_history", lambda acct, rng: {
+    fake(monkeypatch, "account_snapshot", lambda acct: dict(SNAP))
+    fake(monkeypatch, "equity_history", lambda acct, rng: {
         "range": rng, "points": [{"ts": 1766000000, "equity": 99.0}, {"ts": 1766003600, "equity": 100.0}],
         "start": 99.0, "end": 100.0, "change": 1.0, "change_pct": 1.01, "mismatch": None})
-    monkeypatch.setattr(web, "recent_orders", lambda acct: _orders())
-    monkeypatch.setattr(web, "recent_plan", lambda acct: None)
-    monkeypatch.setattr(web.Account, "trading_client", lambda self: Trading())
+    fake(monkeypatch, "recent_orders", lambda acct: _orders())
+    fake(monkeypatch, "recent_plan", lambda acct: None)
+    monkeypatch.setattr(config.Account, "trading_client", lambda self: Trading())
     web.app.config["TESTING"] = True
     yield web.app.test_client()
     shutil.rmtree(d, ignore_errors=True)
@@ -205,9 +216,9 @@ def _check(spec, resp, path, method="get"):
 @pytest.mark.parametrize("path", ["/api/providers", "/api/engine", "/api/usage", "/api/outside",
                                   "/api/a/{id}/proposals", "/api/a/{id}/sharing"])
 def test_experimental_answers_match_the_spec(spec, client, monkeypatch, path):
-    monkeypatch.setattr(web.lease, "holder", lambda c: ("engine-1", 2.5))
-    monkeypatch.setattr(web, "broker_up", lambda: True)
-    monkeypatch.setattr(web, "_broker_public", lambda: {"up": True, "state": "operational", "notice": "", "until": None})
+    monkeypatch.setattr(lease, "holder", lambda c: ("engine-1", 2.5))
+    fake(monkeypatch, "broker_up", lambda: True)
+    fake(monkeypatch, "broker_public", lambda: {"up": True, "state": "operational", "notice": "", "until": None})
     _check(spec, client.get(path.replace("{id}", ACCOUNT), environ_base=LOCAL), path)
 
 
@@ -220,8 +231,8 @@ def test_benchmarks_match_the_spec(spec, client, monkeypatch):
             from types import SimpleNamespace
             return SimpleNamespace(df=pd.DataFrame({"close": [600.5]}, index=index))
 
-    monkeypatch.setattr(web, "broker_up", lambda: True)
-    monkeypatch.setattr(web.Account, "data_client", lambda self: Data())
+    fake(monkeypatch, "broker_up", lambda: True)
+    monkeypatch.setattr(config.Account, "data_client", lambda self: Data())
     out = _check(spec, client.get(f"/api/a/{ACCOUNT}/benchmarks?range=1W", environ_base=LOCAL), "/api/a/{id}/benchmarks")
     assert [len(s["points"]) for s in out["series"]] == [1, 0]
 
@@ -236,10 +247,10 @@ def test_a_trade_matches_the_spec(spec, client, monkeypatch):
     order = SimpleNamespace(id="o1", symbol="AAPL", side=OrderSide.SELL, status=OrderStatus.FILLED, qty=3, filled_qty=3,
                             filled_avg_price=190.5, filled_at=when, submitted_at=when, limit_price=None,
                             client_order_id="exit-AAPL-20261218")
-    monkeypatch.setattr(web.Account, "trading_client", lambda self: SimpleNamespace(get_order_by_id=lambda i: order))
+    monkeypatch.setattr(config.Account, "trading_client", lambda self: SimpleNamespace(get_order_by_id=lambda i: order))
     monkeypatch.setattr(trade_story, "_bars", lambda *a: [(when, 190.0)])
     row = {"symbol": "AAPL", "key": "", "avg_cost": "", "ref_price": ""}
-    monkeypatch.setattr(web, "trade_log", lambda acct, limit=0: [  # newest first
+    fake(monkeypatch, "trade_log", lambda acct, limit=0: [  # newest first
         {**row, "order_id": "o1", "side": "sell", "time": when.isoformat(), "reason": "stop-loss", "avg_cost": "200",
          "ref_price": "191", "key": "exit-AAPL-20261218"},
         {**row, "order_id": "o0", "side": "buy", "time": when.isoformat(), "reason": "uptrend",
@@ -250,7 +261,7 @@ def test_a_trade_matches_the_spec(spec, client, monkeypatch):
 
 def test_a_symbol_matches_the_spec(spec, client, monkeypatch):
     from pacabot_core import symbol_info
-    monkeypatch.setattr(web, "broker_up", lambda: True)
+    fake(monkeypatch, "broker_up", lambda: True)
     monkeypatch.setattr(symbol_info, "_asset", lambda *a: {
         "name": "Direxion Daily META Bull 2X Shares", "exchange": "NASDAQ", "class": "us_equity",
         "maintenance_margin_requirement": 50})
@@ -268,8 +279,8 @@ def test_a_switch_preview_matches_the_spec(spec, client, monkeypatch):
     from types import SimpleNamespace
     held = [SimpleNamespace(symbol="AAPL", market_value="100", unrealized_plpc="-0.5",
                             asset_class=SimpleNamespace(value="us_equity"))]
-    monkeypatch.setattr(web.Account, "trading_client", lambda self: SimpleNamespace(get_all_positions=lambda: held))
-    monkeypatch.setattr(web, "load_watchlist", lambda acct: [])
+    monkeypatch.setattr(config.Account, "trading_client", lambda self: SimpleNamespace(get_all_positions=lambda: held))
+    fake(monkeypatch, "load_watchlist", lambda acct: [])
     out = _check(spec, client.get(f"/api/a/{ACCOUNT}/switch-preview?to=momentum", environ_base=LOCAL),
                  "/api/a/{id}/switch-preview")
     assert out["leftovers"][0]["stop_now"] and out["preset"]
@@ -277,7 +288,7 @@ def test_a_switch_preview_matches_the_spec(spec, client, monkeypatch):
 
 def test_deciding_a_proposal_matches_the_spec(spec, client):
     from pacabot_core import proposals
-    acct = web.Account(ACCOUNT)
+    acct = config.Account(ACCOUNT)
     proposals._save(acct, [{"id": "p1", "key": "k", "symbol": "AAPL", "side": "buy", "kind": "entry", "reason": "uptrend",
                             "notional": 50.0, "qty": None, "price": 190.5, "part": False, "status": "pending",
                             "created": datetime.now(timezone.utc).isoformat(), "expires": "2099-01-01T00:00:00+00:00"}])
@@ -301,18 +312,18 @@ def test_sharing_matches_the_spec(spec, client):
 
 
 def test_run_now_matches_the_spec(spec, client, monkeypatch):
-    monkeypatch.setattr(web.subprocess, "Popen", lambda *a, **k: None)
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: None)
     out = _check(spec, client.post("/api/engine/run", json={}, **POST), "/api/engine/run", "post")
     assert out["started"] == [ACCOUNT]
     out = _check(spec, client.post(f"/api/a/{ACCOUNT}/run", json={}, **POST), "/api/a/{id}/run", "post")
     assert out["started"] == [ACCOUNT]
-    monkeypatch.setattr(web, "_pass_alive", lambda: True)
+    fake(monkeypatch, "_pass_alive", lambda: True)
     busy = client.post(f"/api/a/{ACCOUNT}/run", json={}, **POST)
     assert busy.status_code == 409 and not _errors(spec, "/api/a/{id}/run", "post", busy.get_json(), "409")
 
 
 def test_adding_an_account_matches_the_spec(spec, client, monkeypatch):
-    monkeypatch.setattr(web, "create_paper_account", lambda *a: "new-account")
+    fake(monkeypatch, "create_paper_account", lambda *a: "new-account")
     body = {"name": "New", "key": "PKTEST", "secret": "x", "strategy": "trend"}
     _check(spec, client.post("/api/accounts", json=body, **POST), "/api/accounts", "post")
 
@@ -326,7 +337,7 @@ def test_removing_an_account_matches_the_spec(spec, client):
 
 def test_adding_devices_and_people_matches_the_spec(spec, client, monkeypatch):
     monkeypatch.setattr(pairing, "addresses", lambda *a: ["https://a.example"])
-    monkeypatch.setattr(web, "TRUST", {"local", "token"})
+    fake(monkeypatch, "TRUST", {"local", "token"})
     _check(spec, client.post("/api/pair", json={}, **POST), "/api/pair", "post")
     body = {"user": "new@example.com", "days": 7,
             "policy": {"defaults": {"STRATEGY": "trend"}, "locked": ["STRATEGY"], "caps": {"MAX_ORDER_NOTIONAL": 500}}}
@@ -336,7 +347,7 @@ def test_adding_devices_and_people_matches_the_spec(spec, client, monkeypatch):
 
 def test_outside_accounts_match_the_spec(spec, client, monkeypatch):
     from pacabot_core import outside
-    monkeypatch.setattr(web.Account, "data_client", lambda self: None)
+    monkeypatch.setattr(config.Account, "data_client", lambda self: None)
     monkeypatch.setattr(outside, "market", lambda c, pts: [
         {"symbol": "SPY", "name": "S&P 500", "start_month": "2026-10",
          "points": [{"month": "2026-11", "close": 600.0, "total_pct": 1.0}]}])
