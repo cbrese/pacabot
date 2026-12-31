@@ -39,7 +39,8 @@ How the first person signs in (and gets that first code) is up to the server.
   nothing changed. Honour `Accept-Encoding: gzip`.
 - Every `/api/...` answer, errors included, should carry `X-Pacabot-API` (the major version of the spec you follow, `1`)
   and `X-Pacabot-API-Oldest` (the oldest major version an app may be written for and still work with you). An app older
-  than that asks for an update instead of showing something wrong. Without them you count as version 1.
+  than that asks for an update instead of showing something wrong. Without them you count as version 1. The apps send the
+  version they are written for as `X-Pacabot-API`: refuse one that is too old with 426, before doing what it asked.
 
 ## Freshness
 
