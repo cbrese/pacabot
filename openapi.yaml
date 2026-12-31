@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Pacabot server API
-  version: 1.12.0
+  version: 1.13.0
   license: {name: Apache 2.0, identifier: Apache-2.0}
   summary: What a Pacabot server answers, so the Pacabot apps can use it.
   description: |
@@ -15,7 +15,9 @@ info:
     - Keys are snake_case. Times are ISO 8601 strings with an offset unless a field says `ts` (Unix seconds).
     - Money is in US dollars as numbers; percentages are percent (5.2 means 5.2%), not fractions, unless named
       otherwise.
-    - `whoami.version` is the API's major version (1 for every 1.x spec).
+    - `whoami.version` is the API's major version (1 for every 1.x spec). Every answer should also carry it as
+      `X-Pacabot-API`, with `X-Pacabot-API-Oldest`: the oldest major version an app may be written for and still work
+      with this server. The apps say when they, or the server, need an update. Without the headers a server counts as 1.
     - Errors answer `{"error": "<a sentence for the person>"}` with a 4xx/5xx status.
     - An account the caller can't see answers 404, never 403, so its existence isn't revealed.
     - Fields marked optional may be left out by older or smaller servers; the apps cope.
