@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Pacabot server API
-  version: 1.13.1
+  version: 1.13.3
   license: {name: Apache 2.0, identifier: Apache-2.0}
   summary: What a Pacabot server answers, so the Pacabot apps can use it.
   description: |
@@ -1361,7 +1361,7 @@ components:
         time: {type: [number, "null"], description: Unix seconds}
         price: {type: [number, "null"], description: The fill price}
         qty: {type: [number, "null"]}
-        strategy: {type: [string, "null"]}
+        strategy: {type: [string, "null"], description: "The strategy that placed it; null when the server has no record of that"}
         strategy_title: {type: [string, "null"]}
         reason: {type: string}
         reason_missing: {type: boolean, description: This server has no record of placing it}
