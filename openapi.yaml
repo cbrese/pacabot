@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Pacabot server API
-  version: 1.13.1
+  version: 1.13.2
   license: {name: Apache 2.0, identifier: Apache-2.0}
   summary: What a Pacabot server answers, so the Pacabot apps can use it.
   description: |
@@ -364,6 +364,8 @@ paths:
         For 1D on a stock account during or after today's session, `start` is the last close (so the change
         matches the account's "today") and can differ from the first point (the open). Otherwise `start` is the
         first point. The last point should equal the summary's equity.
+        Money moved in or out isn't a gain or a loss: `start` and the points before it are moved by its amount, so
+        the line has no step there.
       responses:
         "200":
           description: OK
@@ -1112,7 +1114,7 @@ components:
         cash: {type: number, description: Negative when borrowing on margin}
         invested: {type: number, description: "$ in positions; with option spreads, $ at risk: stocks at their value, options at what they cost and spreads at the most they can lose"}
         broker_equity: {type: [number, "null"], description: "The broker's own value, when equity differs because the account holds option spreads (the broker prices each leg at its worst side); null or absent otherwise"}
-        day_change: {type: number}
+        day_change: {type: number, description: "Since the last close, without money moved in or out (deposits and withdrawals aren't gains or losses)"}
         day_change_pct: {type: number}
         market_open: {type: boolean}
         next_open: {type: string, format: date-time}
