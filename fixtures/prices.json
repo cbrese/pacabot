@@ -19,5 +19,21 @@
     {"case": "A step down too, and two in a row", "values": [200000, 100000, 99000, 199000, 199500], "expect": [200000, 200000, 199000, 199000, 199500]},
     {"case": "A move of exactly a quarter is real", "values": [100, 125, 100], "expect": [100, 125, 100]},
     {"case": "No points", "values": [], "expect": []}
+  ],
+  "deposits": [
+    {"case": "Points before a deposit are raised by it, so the chart has no step and only gains show", "transfers": [{"activity_type": "CSD", "date": "2026-12-16", "net_amount": "1000"}], "points": [["2026-12-15T01:00:00Z", 1000], ["2026-12-16T01:00:00Z", 1010], ["2026-12-17T01:00:00Z", 2015], ["2026-12-18T01:00:00Z", 2030]], "expect": [2000, 2010, 2015, 2030]},
+    {"case": "A withdrawal lowers them", "transfers": [{"activity_type": "CSW", "date": "2026-12-16", "net_amount": "-500"}], "points": [["2026-12-16T01:00:00Z", 2000], ["2026-12-17T01:00:00Z", 1510], ["2026-12-18T01:00:00Z", 1520]], "expect": [1500, 1510, 1520]},
+    {"case": "Within a day: at the step nearest its amount", "transfers": [{"activity_type": "CSD", "date": "2026-12-15", "net_amount": "1000"}], "points": [["2026-12-15T14:30:00Z", 1000], ["2026-12-15T15:00:00Z", 1020], ["2026-12-15T15:30:00Z", 2015], ["2026-12-15T16:00:00Z", 2005]], "expect": [2000, 2020, 2015, 2005]},
+    {"case": "Made before the chart's first point that day: already in every point", "transfers": [{"activity_type": "CSD", "date": "2026-12-15", "net_amount": "1000"}], "points": [["2026-12-15T14:30:00Z", 2000], ["2026-12-15T15:00:00Z", 2020], ["2026-12-15T15:30:00Z", 1990]], "expect": [2000, 2020, 1990]},
+    {"case": "On a weekend: at the next point", "transfers": [{"activity_type": "CSD", "date": "2026-12-19", "net_amount": "300"}], "points": [["2026-12-18T01:00:00Z", 1000], ["2026-12-19T01:00:00Z", 1010], ["2026-12-22T01:00:00Z", 1305]], "expect": [1300, 1310, 1305]},
+    {"case": "Before the chart starts, or canceled: nothing", "transfers": [{"activity_type": "CSD", "date": "2026-12-01", "net_amount": "1000"}, {"activity_type": "CSD", "date": "2026-12-16", "net_amount": "700", "status": "canceled"}], "points": [["2026-12-16T01:00:00Z", 1000], ["2026-12-17T01:00:00Z", 1010]], "expect": [1000, 1010]},
+    {"case": "After the last point: all of them", "transfers": [{"activity_type": "JNLC", "date": "2026-12-18", "net_amount": "250"}], "points": [["2026-12-16T01:00:00Z", 1000], ["2026-12-17T01:00:00Z", 1010]], "expect": [1250, 1260]},
+    {"case": "Two on one day count as one, at the step nearest their total", "transfers": [{"activity_type": "CSD", "date": "2026-12-15", "net_amount": "1000"}, {"activity_type": "CSD", "date": "2026-12-15", "net_amount": "200"}], "points": [["2026-12-15T14:30:00Z", 1000], ["2026-12-15T15:00:00Z", 1005], ["2026-12-15T15:30:00Z", 2210]], "expect": [2200, 2205, 2210]},
+    {"case": "Two on a later day", "transfers": [{"activity_type": "CSD", "date": "2026-12-15", "net_amount": "1000"}, {"activity_type": "CSD", "date": "2026-12-15", "net_amount": "1000"}], "points": [["2026-12-14T20:00:00Z", 1000], ["2026-12-15T14:30:00Z", 1020], ["2026-12-15T15:00:00Z", 3015], ["2026-12-15T15:30:00Z", 3010]], "expect": [3000, 3020, 3015, 3010]},
+    {"case": "No points", "transfers": [{"activity_type": "CSD", "date": "2026-12-15", "net_amount": "1000"}], "points": [], "expect": []}
+  ],
+  "moved": [
+    {"case": "What came in and went out after the last close's day", "asof": "2026-12-18", "transfers": [{"activity_type": "CSD", "date": "2026-12-21", "net_amount": "500"}, {"activity_type": "CSW", "date": "2026-12-19", "net_amount": "-200"}, {"activity_type": "CSD", "date": "2026-12-18", "net_amount": "1000"}, {"activity_type": "CSD", "date": "2026-12-21", "net_amount": "50", "status": "canceled"}], "expect": 300},
+    {"case": "Nothing moved", "asof": "2026-12-18", "transfers": [], "expect": 0}
   ]
 }
